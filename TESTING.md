@@ -1,0 +1,50 @@
+# Test checklist per role
+
+Create one test user per role (Admin → Users → Add user), then sign in as each one, ideally in a private browser window. Tick each line. Anything marked **must fail** has to show an error or simply not be possible.
+
+## IT Admin
+- [ ] Sees tabs: Units, Clients, Reports, Admin, Account
+- [ ] Admin → Users: add a user, change a role, reset a password, deactivate and reactivate
+- [ ] Try to change your own role to Manager while you are the only admin → **must fail** ("last active IT Admin")
+- [ ] Admin → Units: rename a unit, change rate; dashboard shows the new name
+- [ ] Admin → Settings: change currency to EUR; amounts show €
+- [ ] Admin → Audit log shows all of the above with your email
+- [ ] Download full backup → a .json file downloads
+
+## Manager
+- [ ] Sees Units, Clients, Reports, Account. No Admin tab
+- [ ] Create a booking on Unit 1, 10th to 13th, new client, deposit 50
+- [ ] Calendar shows 10, 11, 12 coloured **amber** (partial). The 13th stays free
+- [ ] Create another booking on Unit 1, 12th to 14th → **must fail** ("already booked")
+- [ ] Create one on Unit 1, 13th to 15th → works (back-to-back)
+- [ ] Record the remaining payment → days turn **green**
+- [ ] Tap a booked day → name, Call and WhatsApp buttons, total, paid, balance
+- [ ] "Add to my calendar (.ics)" opens in the phone calendar with a reminder
+- [ ] Cancel a booking → those dates become free
+- [ ] Reports: occupancy, financial, client list, arrivals; Export CSV opens in Excel
+- [ ] Typing `#/admin` in the address bar → bounced to home
+
+## Auditor
+- [ ] Sees Units, Clients, Reports, Audit, Account
+- [ ] Can open bookings and see money, but there is **no** New reservation, Edit, Cancel or Record payment
+- [ ] Audit log shows the Manager's actions above, including the before/after of each change
+- [ ] Reports export works
+
+## Viewer
+- [ ] Sees only Units and Account
+- [ ] Calendar shows booked days in dark grey, **no names, no amounts**, and clicking a booked day does nothing
+- [ ] Typing `#/clients` or `#/reports` → bounced to home
+- [ ] Their calendar feed shows "Unit X: Booked" without names
+
+## Security spot-check (do once, takes 2 min)
+This proves the protection is in the database, not just hidden buttons.
+1. Sign in as the **Viewer** in Chrome, press F12 → Console, and paste:
+   ```js
+   const k = Object.keys(localStorage).find(k => k.includes('auth-token')); const t = JSON.parse(localStorage[k]).access_token;
+   fetch('https://YOUR-PROJECT.supabase.co/rest/v1/clients?select=*', { headers: { apikey: 'YOUR-ANON-KEY', Authorization: 'Bearer ' + t } }).then(r => r.json()).then(console.log)
+   ```
+2. Result **must be `[]`** (empty list). If you see client names, stop and tell me.
+
+## Phone reminders
+- [ ] iPhone: subscribed with **Remove Alerts OFF**; a booking for tomorrow shows an alert at 9:00 today
+- [ ] Android: notification rule "1 day before at 9:00" added on the subscribed calendar

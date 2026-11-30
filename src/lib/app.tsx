@@ -1,0 +1,55 @@
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { api } from './api'
+import type { Me, Settings, Unit } from './types'
+import { errMsg } from './util'
+
+interface Ctx {
+  me: Me | null; settings: Settings; units: Unit[]
+  refresh(): Promise<void>; toast(msg: string, kind?: 'ok' | 'err'): void
+  /** Bumps whenever bookings change, so pages re-fetch. */
+  version: number; bump(): void
+}
+const AppCtx = createContext<Ctx>(null as unknown as Ctx)
+export const useApp = () => useContext(AppCtx)
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [me, setMe] = useState<Me | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [settings, setSettings] = useState<Settings>({ resort_name: 'Maison Gres', currency: 'USD' })
+  const [units, setUnits] = useState<Unit[]>([])
+  const [toastMsg, setToast] = useState<{ msg: string; kind: 'ok' | 'err' } | null>(null)
+  const [version, setVersion] = useState(0)
+  const [fatal, setFatal] = useState<string | null>(null)
+
+  const toast = useCallback((msg: string, kind: 'ok' | 'err' = 'ok') => {
+    setToast({ msg, kind }); setTimeout(() => setToast(null), 3500)
+  }, [])
+
+  const refresh = useCallback(async () => {
+    try {
+      const m = await api.getMe()
+      setMe(m)
+      if (m) {
+        const [s, u] = await Promise.all([api.getSettings(), api.listUnits()])
+        setSettings(s); setUnits(u)
+      }
+      setFatal(null)
+    } catch (e) { setMe(null); setFatal(errMsg(e)) }
+    finally { setLoading(false); setVersion(v => v + 1) }
+  }, [])
+
+  useEffect(() => { refresh(); return api.onAuthChange(() => { refresh() }) }, [refresh])
+
+  if (loading) return <div className="min-h-screen grid place-items-center text-stone-700/60">Loading…</div>
+  return (
+    <AppCtx.Provider value={{ me, settings, units, refresh, toast, version, bump: () => setVersion(v => v + 1) }}>
+      {fatal && !me && <div className="bg-red-50 text-red-800 text-sm p-3 text-center">{fatal}</div>}
+      {children}
+      {toastMsg && (
+        <div className={`fixed z-50 left-1/2 -translate-x-1/2 bottom-24 md:bottom-6 px-4 py-3 rounded-xl shadow-lg text-sm max-w-[90vw] ${toastMsg.kind === 'ok' ? 'bg-stone-800 text-sand-50' : 'bg-red-600 text-white'}`}>
+          {toastMsg.msg}
+        </div>
+      )}
+    </AppCtx.Provider>
+  )
+}

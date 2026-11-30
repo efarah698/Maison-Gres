@@ -1,0 +1,49 @@
+# Maison Gres
+
+Reservation manager for a 9-unit resort: availability calendars, clients, payments, reports, roles, audit log and a phone-calendar feed with day-before reminders.
+
+- **Frontend:** React + Vite + TypeScript + Tailwind, hosted on GitHub Pages
+- **Backend:** Supabase (Postgres, Auth, Row Level Security, Edge Functions)
+- **Deploy:** see [DEPLOY.md](DEPLOY.md). **Role tests:** see [TESTING.md](TESTING.md)
+
+## Roles
+
+| | IT Admin | Manager | Auditor | Viewer |
+|---|:-:|:-:|:-:|:-:|
+| Availability calendar | ✓ | ✓ | ✓ | ✓ (no names) |
+| Client names, phones, payments | ✓ | ✓ | read | ✗ |
+| Create / edit / cancel bookings, record payments | ✓ | ✓ | ✗ | ✗ |
+| Reports + CSV export | ✓ | ✓ | ✓ | ✗ |
+| Audit log | ✓ | ✗ | ✓ | ✗ |
+| Users, units, settings, backup | ✓ | ✗ | ✗ | ✗ |
+
+Enforced by Postgres RLS policies in `supabase/migrations/0002_security.sql`. The UI only mirrors them.
+
+## How things work
+
+- **No double bookings:** a Postgres exclusion constraint on `(unit_id, daterange(check_in, check_out))` ignores cancelled bookings. Check-out day is free for the next arrival.
+- **Payment status** is derived from payments: unpaid / partial / paid. Negative payments are refunds.
+- **Audit log** is written by database triggers and is append-only (updates and deletes are blocked even for direct SQL).
+- **Calendar feed:** `supabase/functions/ical` serves a per-user secret `.ics` link. All-day events with a 09:00 alert the day before check-in.
+- **User management:** `supabase/functions/admin-users` (IT Admin only) creates users with a temporary password and resets passwords. Open sign-up is disabled.
+
+## Local development
+
+```bash
+npm install
+npm run dev          # no .env.local → DEMO mode with sample data and a role switcher
+cp .env.example .env.local   # fill in Supabase URL + anon key to use the real backend
+npm run build
+```
+
+## Project layout
+
+```
+src/lib/api.ts            data interface (live Supabase or in-memory demo)
+src/lib/supabaseApi.ts    live implementation
+src/lib/demoApi.ts        demo implementation with sample data
+src/pages/                Dashboard, UnitPage (calendar), Clients, Reports, Admin, Account, Login
+supabase/migrations/      run in order in the Supabase SQL editor
+supabase/functions/       ical (calendar feed), admin-users (user management)
+.github/workflows/        GitHub Pages deploy
+```

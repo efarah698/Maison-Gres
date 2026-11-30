@@ -1,0 +1,35 @@
+export type Role = 'admin' | 'manager' | 'auditor' | 'viewer'
+export type ResStatus = 'tentative' | 'confirmed' | 'cancelled'
+export type PayStatus = 'paid' | 'partial' | 'unpaid'
+
+export interface Unit { id: number; name: string; description: string; capacity: number; nightly_rate: number; active: boolean }
+export interface Client { id: string; full_name: string; phone: string; email: string; id_number: string; notes: string; created_at: string }
+export interface Payment { id: string; reservation_id: string; amount: number; method: string; paid_at: string; note: string }
+export interface Reservation {
+  id: string; unit_id: number; client_id: string; check_in: string; check_out: string
+  guests: number; total_amount: number; status: ResStatus; notes: string; created_at?: string
+}
+export interface ReservationFull extends Reservation {
+  client: Client | null; payments: Payment[]; paid: number; balance: number; pay_status: PayStatus
+}
+/** What a Viewer is allowed to see: dates only, no client or money. */
+export interface Availability { id: string; unit_id: number; check_in: string; check_out: string; status: ResStatus }
+export interface Profile { id: string; email: string; full_name: string; role: Role; active: boolean; created_at: string }
+export interface AuditEntry {
+  id: number; actor_email: string | null; action: string; table_name: string; record_id: string
+  before: Record<string, unknown> | null; after: Record<string, unknown> | null; created_at: string
+}
+export interface Settings { resort_name: string; currency: string }
+export interface Me { id: string; email: string; full_name: string; role: Role }
+
+export const ROLE_LABEL: Record<Role, string> = { admin: 'IT Admin', manager: 'Manager', auditor: 'Auditor', viewer: 'Viewer' }
+
+export type Perm = 'edit' | 'clients' | 'finance' | 'reports' | 'audit' | 'admin'
+const PERMS: Record<Role, Perm[]> = {
+  admin: ['edit', 'clients', 'finance', 'reports', 'audit', 'admin'],
+  manager: ['edit', 'clients', 'finance', 'reports'],
+  auditor: ['clients', 'finance', 'reports', 'audit'],
+  viewer: [],
+}
+/** UI convenience only. The database (RLS) is what actually enforces these. */
+export const can = (role: Role | undefined, p: Perm) => !!role && PERMS[role].includes(p)
