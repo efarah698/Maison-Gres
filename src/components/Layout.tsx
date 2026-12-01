@@ -2,6 +2,7 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { api } from '../lib/api'
 import type { DemoApi } from '../lib/demoApi'
 import { useApp } from '../lib/app'
+import InstallHint from './InstallHint'
 import { can, ROLE_LABEL, type Role } from '../lib/types'
 
 const Icon = ({ d }: { d: string }) => (
@@ -27,7 +28,7 @@ export default function Layout() {
   ].filter(i => i.show)
 
   return (
-    <div className="min-h-screen pb-20 md:pb-0">
+    <div className="min-h-[100dvh] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
       {api.mode === 'demo' && (
         <div className="no-print bg-clay-600 text-white text-xs px-4 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
           <span><b>Demo mode</b>: sample data, nothing is saved. View as:</span>
@@ -39,8 +40,8 @@ export default function Layout() {
           </div>
         </div>
       )}
-      <header className="no-print sticky top-0 z-30 bg-stone-800 text-sand-100">
-        <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between gap-4">
+      <header className="no-print sticky top-0 z-30 bg-stone-800 text-sand-100 pt-[env(safe-area-inset-top)]">
+        <div className="max-w-6xl mx-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] h-14 flex items-center justify-between gap-4">
           <NavLink to="/" className="flex items-baseline gap-2">
             <span className="font-serif text-2xl tracking-wide">{settings.resort_name}</span>
           </NavLink>
@@ -53,12 +54,13 @@ export default function Layout() {
           <span className="text-xs bg-white/10 rounded-full px-2.5 py-1 whitespace-nowrap">{role && ROLE_LABEL[role]}</span>
         </div>
       </header>
-      <main className="max-w-6xl mx-auto px-4 py-6"><Outlet /></main>
+      <InstallHint />
+      <main className="max-w-6xl mx-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] py-5 md:py-6"><Outlet /></main>
       <nav className="no-print md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-sand-200 grid pb-[env(safe-area-inset-bottom)]"
         style={{ gridTemplateColumns: `repeat(${items.length}, 1fr)` }}>
         {items.map(i => (
           <NavLink key={i.to} to={i.to} end={i.to === '/'}
-            className={({ isActive }) => `flex flex-col items-center gap-0.5 py-2 text-[11px] ${isActive ? 'text-clay-600' : 'text-stone-700/60'}`}>
+            className={({ isActive }) => `flex flex-col items-center justify-center gap-1 min-h-[56px] text-[11px] font-medium ${isActive ? 'text-clay-600' : 'text-stone-700/60'}`}>
             <Icon d={i.icon} />{i.label}
           </NavLink>
         ))}

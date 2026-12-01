@@ -4,6 +4,7 @@ import { useApp } from '../lib/app'
 import { can, ROLE_LABEL, type AuditEntry, type Profile, type Role, type Unit } from '../lib/types'
 import { download, errMsg, fmtDateTime } from '../lib/util'
 import { Field, Modal, PageHeader } from '../components/ui'
+import { DEFAULT_TEMPLATES, PLACEHOLDERS, toWhatsAppNumber } from '../lib/messaging'
 
 type Tab = 'users' | 'units' | 'audit' | 'settings'
 
@@ -207,7 +208,21 @@ function SettingsTab() {
         <h3 className="text-xl font-semibold">Settings</h3>
         <Field label="Resort name"><input className="input" value={s.resort_name} onChange={e => setS({ ...s, resort_name: e.target.value })} /></Field>
         <Field label="Currency (ISO code, e.g. USD, EUR, LBP)"><input className="input uppercase" maxLength={3} value={s.currency} onChange={e => setS({ ...s, currency: e.target.value })} /></Field>
+        <Field label="Default country code for phone numbers"><input className="input" inputMode="numeric" maxLength={4} value={s.country_code} onChange={e => setS({ ...s, country_code: e.target.value.replace(/\D/g, '') })} /></Field>
+        <p className="text-xs text-stone-700/70 -mt-2">Numbers typed without + get this code. Example: "71 123 456" becomes +{toWhatsAppNumber('71 123 456', s.country_code || '961')}.</p>
         <button className="btn-primary">Save settings</button>
+      </form>
+      <form onSubmit={save} className="card p-4 space-y-3 md:col-span-2">
+        <h3 className="text-xl font-semibold">WhatsApp messages</h3>
+        <p className="text-sm text-stone-700/80">Sent when you press Check in and Check out. You can still edit the text before sending. Placeholders: {PLACEHOLDERS.map(p => <code key={p} className="mx-0.5 rounded bg-sand-100 px-1 text-xs">{p}</code>)}</p>
+        <div className="grid md:grid-cols-2 gap-3">
+          <Field label="Welcome (check-in)"><textarea className="input" rows={5} value={s.welcome_template} onChange={e => setS({ ...s, welcome_template: e.target.value })} /></Field>
+          <Field label="Goodbye (check-out)"><textarea className="input" rows={5} value={s.goodbye_template} onChange={e => setS({ ...s, goodbye_template: e.target.value })} /></Field>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button className="btn-primary">Save messages</button>
+          <button type="button" className="btn-ghost" onClick={() => setS({ ...s, welcome_template: DEFAULT_TEMPLATES.welcome, goodbye_template: DEFAULT_TEMPLATES.goodbye })}>Reset to default text</button>
+        </div>
       </form>
       <div className="card p-4 space-y-3">
         <h3 className="text-xl font-semibold">Backup</h3>

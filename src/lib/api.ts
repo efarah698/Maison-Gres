@@ -1,4 +1,4 @@
-import type { AuditEntry, Availability, Client, Me, Payment, Profile, Reservation, ReservationFull, Role, Settings, Unit } from './types'
+import type { GuestMessage, AuditEntry, Availability, Client, Me, Payment, Profile, Reservation, ReservationFull, Role, Settings, Unit } from './types'
 import { supabaseApi } from './supabaseApi'
 import { demoApi } from './demoApi'
 
@@ -25,6 +25,9 @@ export interface Api {
   listClients(): Promise<Client[]>
   saveClient(c: Omit<Client, 'id' | 'created_at'> & { id?: string }): Promise<string>
   addPayment(p: Omit<Payment, 'id'>): Promise<void>
+  /** Set or clear the check-in / check-out time. Admin and Manager only. */
+  setStay(id: string, patch: { checked_in_at?: string | null; checked_out_at?: string | null }): Promise<void>
+  logMessage(m: GuestMessage): Promise<void>
   deletePayment(id: string): Promise<void>
 
   listProfiles(): Promise<Profile[]>

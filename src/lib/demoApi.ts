@@ -1,6 +1,7 @@
 import type { Api } from './api'
+import { DEFAULT_TEMPLATES } from './messaging'
 import type { AuditEntry, Client, Me, Payment, Profile, Reservation, Role, Settings, Unit } from './types'
-import { addDays, enrich, nights, overlaps, today } from './util'
+import { parseISO, addDays, enrich, nights, overlaps, today } from './util'
 
 /** In-memory sample data so the app can be explored without a backend. Nothing is saved. */
 export interface DemoApi extends Api { setRole(r: Role): void }
@@ -37,7 +38,9 @@ function seedData() {
       const total = n * u.nightly_rate
       const status = rnd() < 0.07 ? 'tentative' : 'confirmed'
       const r: Reservation = { id: uid(), unit_id: u.id, client_id: c.id, check_in: d, check_out: co, guests: 1 + Math.floor(rnd() * u.capacity),
-        total_amount: total, status, notes: '', created_at: new Date().toISOString() }
+        total_amount: total, status, notes: '', created_at: new Date().toISOString(),
+        checked_in_at: d < t ? new Date(parseISO(d).getTime() + 15 * 3600000).toISOString() : null,
+        checked_out_at: co < t ? new Date(parseISO(co).getTime() + 11 * 3600000).toISOString() : null }
       reservations.push(r)
       const past = co <= t
       const x = rnd()
@@ -60,7 +63,7 @@ function seedData() {
 
 export function demoApi(): DemoApi {
   const db = seedData()
-  let settings: Settings = { resort_name: 'Maison Gres', currency: 'USD' }
+  let settings: Settings = { resort_name: 'Maison Gres', currency: 'USD', country_code: '961', welcome_template: DEFAULT_TEMPLATES.welcome, goodbye_template: DEFAULT_TEMPLATES.goodbye }
   const audit: AuditEntry[] = []
   let role: Role = 'admin'
   let signedIn = true
@@ -125,6 +128,13 @@ export function demoApi(): DemoApi {
       db.clients.push(row); log('insert', 'clients', id, null, row); return id
     },
     async addPayment(p) { need('admin', 'manager'); const row = { ...p, id: uid() }; db.payments.push(row); log('insert', 'payments', row.id, null, row) },
+    async setStay(id, patch) {
+      need('admin', 'manager'); const r = db.reservations.find(x => x.id === id)!
+      const next = { ...r, ...patch }
+      if (next.checked_out_at && !next.checked_in_at) throw new Error('Check the guest in first.')
+      log('update', 'reservations', id, r, next); Object.assign(r, patch)
+    },
+    async logMessage(m) { need('admin', 'manager'); log('insert', 'guest_messages', uid(), null, m) },
     async deletePayment(id) {
       need('admin', 'manager'); const i = db.payments.findIndex(p => p.id === id)
       log('delete', 'payments', id, db.payments[i], null); db.payments.splice(i, 1)

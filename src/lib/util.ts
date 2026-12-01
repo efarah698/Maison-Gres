@@ -1,3 +1,4 @@
+import { toWhatsAppNumber } from './messaging'
 import type { PayStatus, Payment, Reservation, ReservationFull, Client } from './types'
 
 export const toISO = (d: Date) => {
@@ -39,7 +40,7 @@ export const PAY_STYLE: Record<PayStatus, { label: string; cell: string; badge: 
 }
 
 export const digits = (s: string) => s.replace(/[^\d]/g, '')
-export const waLink = (phone: string) => `https://wa.me/${digits(phone)}`
+export const waLink = (phone: string, cc = '961') => `https://wa.me/${toWhatsAppNumber(phone, cc) ?? digits(phone)}`
 
 export function download(name: string, content: string, mime: string) {
   const blob = new Blob([content], { type: mime })

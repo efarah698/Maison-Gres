@@ -51,7 +51,7 @@ export default function Clients() {
                 <div className="border-t border-sand-200 p-4 space-y-3">
                   <div className="flex flex-wrap gap-2">
                     {c.phone && <a className="btn-outline" href={`tel:${c.phone.replace(/\s/g, '')}`}>📞 Call</a>}
-                    {c.phone && <a className="btn-outline" href={waLink(c.phone)} target="_blank" rel="noreferrer">💬 WhatsApp</a>}
+                    {c.phone && <a className="btn-outline" href={waLink(c.phone, settings.country_code)} target="_blank" rel="noreferrer">💬 WhatsApp</a>}
                     {can(me?.role, 'edit') && <button className="btn-outline" onClick={() => setForm({ client: c })}>Edit</button>}
                   </div>
                   {c.notes && <p className="text-sm bg-sand-100 rounded-xl p-3">{c.notes}</p>}

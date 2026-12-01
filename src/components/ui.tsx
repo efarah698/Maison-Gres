@@ -14,9 +14,9 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
         onClick={e => e.stopPropagation()} role="dialog" aria-label={title}>
         <div className="sticky top-0 bg-sand-50/95 backdrop-blur px-5 pt-4 pb-3 flex items-center justify-between border-b border-sand-200">
           <h2 className="text-2xl font-semibold">{title}</h2>
-          <button className="btn-ghost !px-2 !py-1 text-xl leading-none" onClick={onClose} aria-label="Close">×</button>
+          <button className="btn-ghost !px-3 text-2xl leading-none" onClick={onClose} aria-label="Close">×</button>
         </div>
-        <div className="p-5">{children}</div>
+        <div className="p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">{children}</div>
       </div>
     </div>
   )

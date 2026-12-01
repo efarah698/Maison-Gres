@@ -4,6 +4,7 @@ import { useApp } from '../lib/app'
 import { can, type ReservationFull } from '../lib/types'
 import { buildICS, download, errMsg, fmtDate, fmtDateLong, money, nights, today, waLink } from '../lib/util'
 import { Field, Modal, PayBadge, StatusBadge } from './ui'
+import StayPanel from './StayPanel'
 
 interface Props { r: ReservationFull; onClose(): void; onEdit(): void; onChanged(): void }
 
@@ -42,10 +43,12 @@ export default function ReservationDetail({ r, onClose, onEdit, onChanged }: Pro
       <div className="space-y-5">
         <div className="flex flex-wrap gap-2 items-center"><StatusBadge s={r.status} /><PayBadge s={r.pay_status} /><span className="text-sm text-stone-700/70">{unit?.name}</span></div>
 
+        <StayPanel r={r} />
+
         {c && (
           <div className="flex flex-wrap gap-2">
             {c.phone && <a className="btn-outline" href={`tel:${c.phone.replace(/\s/g, '')}`}>📞 Call {c.phone}</a>}
-            {c.phone && <a className="btn-outline" href={waLink(c.phone)} target="_blank" rel="noreferrer">💬 WhatsApp</a>}
+            {c.phone && <a className="btn-outline" href={waLink(c.phone, settings.country_code)} target="_blank" rel="noreferrer">💬 WhatsApp</a>}
             {c.email && <a className="btn-outline" href={`mailto:${c.email}`}>✉️ Email</a>}
           </div>
         )}

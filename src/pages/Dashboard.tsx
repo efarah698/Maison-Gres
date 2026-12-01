@@ -1,11 +1,16 @@
-import { Link } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import ReservationDetail from '../components/ReservationDetail'
+import type { ReservationFull } from '../lib/types'
 import { useApp } from '../lib/app'
 import { isFull, useBookings } from '../lib/useBookings'
 import { addDays, fmtDate, occupiesDay, PAY_STYLE, today } from '../lib/util'
 import { PageHeader, Stat } from '../components/ui'
 
 export default function Dashboard() {
-  const { units, me } = useApp()
+  const { units, me, bump } = useApp()
+  const nav = useNavigate()
+  const [open, setOpen] = useState<ReservationFull | null>(null)
   const t = today(), tomorrow = addDays(t, 1)
   const { rows, full, loading } = useBookings(addDays(t, -1), addDays(t, 120))
   const active = units.filter(u => u.active)
@@ -27,6 +32,28 @@ export default function Dashboard() {
         <Stat label="Departures today" value={departuresToday.length} />
         <Stat label="Arrivals tomorrow" value={arrivalsTomorrow.length} />
       </div>
+
+      {full && arrivalsToday.length + departuresToday.length > 0 && (
+        <div className="card p-4 mb-5">
+          <div className="text-xs uppercase tracking-wide text-clay-600 font-semibold mb-2">Today</div>
+          <ul className="divide-y divide-sand-200">
+            {[...arrivalsToday.map(r => ({ r, kind: 'in' as const })), ...departuresToday.map(r => ({ r, kind: 'out' as const }))].map(({ r, kind }) => {
+              if (!isFull(r)) return null
+              const done = kind === 'in' ? !!r.checked_in_at : !!r.checked_out_at
+              return (
+                <li key={kind + r.id}>
+                  <button className="w-full flex items-center justify-between gap-3 py-2.5 text-left min-h-[52px]" onClick={() => setOpen(r)}>
+                    <span className="text-sm min-w-0"><b>{unitName(r.unit_id)}</b>: {r.client?.full_name}
+                      <span className="block text-xs text-stone-700/60">{kind === 'in' ? 'Arriving today' : 'Leaving today'}{r.balance > 0 ? ' · balance due' : ''}</span></span>
+                    <span className={`badge shrink-0 ${done ? 'bg-emerald-100 text-emerald-800' : kind === 'in' ? 'bg-clay-500 text-white' : 'bg-stone-800 text-sand-50'}`}>
+                      {done ? (kind === 'in' ? 'Checked in ✓' : 'Checked out ✓') : kind === 'in' ? 'Check in →' : 'Check out →'}</span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
 
       {arrivalsTomorrow.length > 0 && (
         <div className="card p-4 mb-5 border-clay-500/30 bg-gradient-to-r from-white to-sand-50">
@@ -66,6 +93,7 @@ export default function Dashboard() {
           )
         })}
       </div>
+      {open && <ReservationDetail r={open} onClose={() => { setOpen(null); bump() }} onChanged={() => { setOpen(null); bump() }} onEdit={() => nav(`/unit/${open.unit_id}`)} />}
     </div>
   )
 }

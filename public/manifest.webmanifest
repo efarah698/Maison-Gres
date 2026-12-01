@@ -1,9 +1,11 @@
 {
+  "id": "./",
   "name": "Maison Gres",
   "short_name": "Maison Gres",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#f5efe6",
   "theme_color": "#3a3129",
   "icons": [

@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import type { Api } from './api'
 import type { Client, Payment, ReservationFull, Unit } from './types'
 import { enrich } from './util'
+import { DEFAULT_TEMPLATES } from './messaging'
 
 export function supabaseApi(url: string, anonKey: string): Api {
   const sb = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } })
@@ -26,8 +27,14 @@ export function supabaseApi(url: string, anonKey: string): Api {
     async signOut() { await sb.auth.signOut() },
     async changePassword(password) { ok(await sb.auth.updateUser({ password })) },
 
-    async getSettings() { return ok(await sb.from('settings').select('resort_name,currency').eq('id', 1).single()) },
-    async saveSettings(s) { ok(await sb.from('settings').update(s).eq('id', 1)) },
+    async getSettings() {
+      // select('*') + defaults keeps the app working even before migration 0005 is run
+      const s = ok(await sb.from('settings').select('*').eq('id', 1).single())
+      return { country_code: '961', welcome_template: DEFAULT_TEMPLATES.welcome, goodbye_template: DEFAULT_TEMPLATES.goodbye, ...s }
+    },
+    async saveSettings({ resort_name, currency, country_code, welcome_template, goodbye_template }) {
+      ok(await sb.from('settings').update({ resort_name, currency, country_code, welcome_template, goodbye_template }).eq('id', 1))
+    },
     async listUnits() { return ok(await sb.from('units').select('*').order('id')).map((u: Unit) => ({ ...u, nightly_rate: Number(u.nightly_rate) })) },
     async saveUnit(u) { ok(await sb.from('units').upsert(u)) },
 
@@ -53,6 +60,8 @@ export function supabaseApi(url: string, anonKey: string): Api {
       return ok(await sb.from('clients').insert(rest).select('id').single()).id
     },
     async addPayment(p) { ok(await sb.from('payments').insert(p)) },
+    async setStay(id, patch) { ok(await sb.from('reservations').update(patch).eq('id', id)) },
+    async logMessage(m) { ok(await sb.from('guest_messages').insert(m)) },
     async deletePayment(id) { ok(await sb.from('payments').delete().eq('id', id)) },
 
     async listProfiles() { return ok(await sb.from('profiles').select('*').order('created_at')) },
