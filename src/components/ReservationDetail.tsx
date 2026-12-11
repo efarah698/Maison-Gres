@@ -34,7 +34,7 @@ export default function ReservationDetail({ r, onClose, onEdit, onChanged }: Pro
   }
   function ics() {
     const text = buildICS([{ uid: r.id, start: r.check_in, end: r.check_out, summary: `${unit?.name}: ${c?.full_name}`,
-      description: `Phone: ${c?.phone}\nGuests: ${r.guests}\nTotal: ${money(r.total_amount, cur)}\nBalance: ${money(r.balance, cur)}` }])
+      description: `Phone: ${c?.phone}\nGuests: ${r.guests}${r.extra_beds ? ` + ${r.extra_beds} extra bed(s)` : ''}\nTotal: ${money(r.total_amount, cur)}\nBalance: ${money(r.balance, cur)}` }])
     download(`reservation-${r.check_in}-${(c?.full_name || 'guest').replace(/\s+/g, '-')}.ics`, text, 'text/calendar')
   }
 
@@ -56,7 +56,8 @@ export default function ReservationDetail({ r, onClose, onEdit, onChanged }: Pro
         <dl className="grid grid-cols-2 gap-3 text-sm">
           <div className="card p-3"><dt className="label">Check-in</dt><dd className="font-medium">{fmtDateLong(r.check_in)}</dd></div>
           <div className="card p-3"><dt className="label">Check-out</dt><dd className="font-medium">{fmtDateLong(r.check_out)}</dd></div>
-          <div className="card p-3"><dt className="label">Nights / guests</dt><dd className="font-medium">{nights(r.check_in, r.check_out)} nights · {r.guests} guests</dd></div>
+          <div className="card p-3"><dt className="label">Nights / guests</dt><dd className="font-medium">{nights(r.check_in, r.check_out)} nights · {r.guests} guests</dd>
+            {r.extra_beds > 0 && <dd className="text-xs text-clay-600">+ {r.extra_beds} extra bed{r.extra_beds === 1 ? '' : 's'}</dd>}</div>
           <div className="card p-3"><dt className="label">Total</dt><dd className="font-medium tabular-nums">{money(r.total_amount, cur)}</dd></div>
           <div className="card p-3"><dt className="label">Paid</dt><dd className="font-medium tabular-nums text-emerald-700">{money(r.paid, cur)}</dd></div>
           <div className="card p-3"><dt className="label">Balance</dt><dd className={`font-medium tabular-nums ${r.balance > 0 ? 'text-red-700' : ''}`}>{money(r.balance, cur)}</dd></div>

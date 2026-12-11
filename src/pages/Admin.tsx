@@ -196,7 +196,7 @@ function SettingsTab() {
   const [s, setS] = useState(settings)
   async function save(e: React.FormEvent) {
     e.preventDefault()
-    try { await api.saveSettings({ ...s, currency: s.currency.toUpperCase() }); toast('Settings saved'); refresh() } catch (err) { toast(errMsg(err), 'err') }
+    try { await api.saveSettings({ ...s, currency: s.currency.toUpperCase(), extra_bed_rate: Number(s.extra_bed_rate) || 0 }); toast('Settings saved'); refresh() } catch (err) { toast(errMsg(err), 'err') }
   }
   async function backup() {
     try { const data = await api.exportAll(); download(`maison-gres-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data, null, 2), 'application/json') }
@@ -210,6 +210,7 @@ function SettingsTab() {
         <Field label="Currency (ISO code, e.g. USD, EUR, LBP)"><input className="input uppercase" maxLength={3} value={s.currency} onChange={e => setS({ ...s, currency: e.target.value })} /></Field>
         <Field label="Default country code for phone numbers"><input className="input" inputMode="numeric" maxLength={4} value={s.country_code} onChange={e => setS({ ...s, country_code: e.target.value.replace(/\D/g, '') })} /></Field>
         <p className="text-xs text-stone-700/70 -mt-2">Numbers typed without + get this code. Example: "71 123 456" becomes +{toWhatsAppNumber('71 123 456', s.country_code || '961')}.</p>
+        <Field label={`Extra bed, price per bed per night (${s.currency})`}><input className="input" type="number" min={0} step="0.01" value={s.extra_bed_rate} onChange={e => setS({ ...s, extra_bed_rate: Number(e.target.value) })} /></Field>
         <button className="btn-primary">Save settings</button>
       </form>
       <form onSubmit={save} className="card p-4 space-y-3 md:col-span-2">

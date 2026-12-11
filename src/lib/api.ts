@@ -16,6 +16,8 @@ export interface Api {
   saveSettings(s: Settings): Promise<void>
   listUnits(): Promise<Unit[]>
   saveUnit(u: Unit): Promise<void>
+  /** Change only the nightly rate of one unit. Admin and Manager. */
+  setUnitRate(unitId: number, rate: number): Promise<void>
 
   /** Dates only. Available to every role, including Viewer. */
   availability(from: string, to: string): Promise<Availability[]>

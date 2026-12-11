@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { api } from './api'
 import { DEFAULT_TEMPLATES } from './messaging'
 import type { Me, Settings, Unit } from './types'
-import { errMsg } from './util'
+import { DEFAULT_EXTRA_BED_RATE, errMsg } from './util'
 
 interface Ctx {
   me: Me | null; settings: Settings; units: Unit[]
@@ -16,7 +16,7 @@ export const useApp = () => useContext(AppCtx)
 export function AppProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null)
   const [loading, setLoading] = useState(true)
-  const [settings, setSettings] = useState<Settings>({ resort_name: 'Maison Gres', currency: 'USD', country_code: '961', welcome_template: DEFAULT_TEMPLATES.welcome, goodbye_template: DEFAULT_TEMPLATES.goodbye })
+  const [settings, setSettings] = useState<Settings>({ resort_name: 'Maison Gres', currency: 'USD', country_code: '961', welcome_template: DEFAULT_TEMPLATES.welcome, goodbye_template: DEFAULT_TEMPLATES.goodbye, extra_bed_rate: DEFAULT_EXTRA_BED_RATE })
   const [units, setUnits] = useState<Unit[]>([])
   const [toastMsg, setToast] = useState<{ msg: string; kind: 'ok' | 'err' } | null>(null)
   const [version, setVersion] = useState(0)

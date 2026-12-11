@@ -6,11 +6,15 @@ import { useApp } from '../lib/app'
 import { isFull, useBookings } from '../lib/useBookings'
 import { addDays, fmtDate, occupiesDay, PAY_STYLE, today } from '../lib/util'
 import { PageHeader, Stat } from '../components/ui'
+import DateAvailability from '../components/DateAvailability'
+import RatesEditor from '../components/RatesEditor'
+import { can } from '../lib/types'
 
 export default function Dashboard() {
   const { units, me, bump } = useApp()
   const nav = useNavigate()
   const [open, setOpen] = useState<ReservationFull | null>(null)
+  const [rates, setRates] = useState(false)
   const t = today(), tomorrow = addDays(t, 1)
   const { rows, full, loading } = useBookings(addDays(t, -1), addDays(t, 120))
   const active = units.filter(u => u.active)
@@ -24,7 +28,8 @@ export default function Dashboard() {
   return (
     <div>
       <PageHeader title={`Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 18 ? 'afternoon' : 'evening'}${me?.full_name ? ', ' + me.full_name.split(' ')[0] : ''}`}
-        sub={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} />
+        sub={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+        actions={can(me?.role, 'edit') ? <button className="btn-outline" onClick={() => setRates(true)}>Nightly rates</button> : undefined} />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
         <Stat label="Occupied tonight" value={`${occupied} / ${active.length}`} />
@@ -67,6 +72,8 @@ export default function Dashboard() {
         </div>
       )}
 
+      <DateAvailability />
+
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {active.map(u => {
           const cur = rows.find(r => r.unit_id === u.id && occupiesDay(r, t))
@@ -93,6 +100,7 @@ export default function Dashboard() {
           )
         })}
       </div>
+      {rates && <RatesEditor onClose={() => setRates(false)} />}
       {open && <ReservationDetail r={open} onClose={() => { setOpen(null); bump() }} onChanged={() => { setOpen(null); bump() }} onEdit={() => nav(`/unit/${open.unit_id}`)} />}
     </div>
   )

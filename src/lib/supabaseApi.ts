@@ -1,12 +1,11 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Api } from './api'
 import type { Client, Payment, ReservationFull, Unit } from './types'
-import { enrich } from './util'
+import { DEFAULT_EXTRA_BED_RATE, enrich } from './util'
 import { DEFAULT_TEMPLATES } from './messaging'
 
 export function supabaseApi(url: string, anonKey: string): Api {
   const sb = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } })
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const ok = (r: { data: any; error: unknown }): any => { if (r.error) throw r.error; return r.data }
 
@@ -30,13 +29,14 @@ export function supabaseApi(url: string, anonKey: string): Api {
     async getSettings() {
       // select('*') + defaults keeps the app working even before migration 0005 is run
       const s = ok(await sb.from('settings').select('*').eq('id', 1).single())
-      return { country_code: '961', welcome_template: DEFAULT_TEMPLATES.welcome, goodbye_template: DEFAULT_TEMPLATES.goodbye, ...s }
+      return { country_code: '961', welcome_template: DEFAULT_TEMPLATES.welcome, goodbye_template: DEFAULT_TEMPLATES.goodbye, ...s, extra_bed_rate: Number(s.extra_bed_rate ?? DEFAULT_EXTRA_BED_RATE) }
     },
-    async saveSettings({ resort_name, currency, country_code, welcome_template, goodbye_template }) {
-      ok(await sb.from('settings').update({ resort_name, currency, country_code, welcome_template, goodbye_template }).eq('id', 1))
+    async saveSettings({ resort_name, currency, country_code, welcome_template, goodbye_template, extra_bed_rate }) {
+      ok(await sb.from('settings').update({ resort_name, currency, country_code, welcome_template, goodbye_template, extra_bed_rate }).eq('id', 1))
     },
     async listUnits() { return ok(await sb.from('units').select('*').order('id')).map((u: Unit) => ({ ...u, nightly_rate: Number(u.nightly_rate) })) },
     async saveUnit(u) { ok(await sb.from('units').upsert(u)) },
+    async setUnitRate(unitId, rate) { ok(await sb.rpc('set_unit_rate', { p_unit: unitId, p_rate: rate })) },
 
     async availability(from, to) {
       return ok(await sb.rpc('get_availability', { p_from: from, p_to: to }))
@@ -46,7 +46,7 @@ export function supabaseApi(url: string, anonKey: string): Api {
       if (from) q = q.gte('check_out', from)
       if (to) q = q.lte('check_in', to)
       const rows = ok(await q) as (ReservationFull & { client: Client; payments: Payment[] })[]
-      return rows.map(({ client, payments, ...r }) => enrich(r, client, (payments || []).map((p: Payment) => ({ ...p, amount: Number(p.amount) }))))
+      return rows.map(({ client, payments, ...r }) => enrich({ ...r, extra_beds: r.extra_beds ?? 0 }, client, (payments || []).map((p: Payment) => ({ ...p, amount: Number(p.amount) }))))
     },
     async saveReservation(r) {
       const { id, ...rest } = r

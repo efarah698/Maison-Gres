@@ -1,6 +1,15 @@
 import { toWhatsAppNumber } from './messaging'
 import type { PayStatus, Payment, Reservation, ReservationFull, Client } from './types'
 
+/** Price of one extra bed for one night until the admin changes it in Settings. */
+export const DEFAULT_EXTRA_BED_RATE = 25
+
+/** Suggested total: (unit rate + extra beds x bed rate) x nights. */
+export const stayPrice = (n: number, nightlyRate: number, extraBeds: number, bedRate: number) => {
+  const room = n * nightlyRate, beds = n * extraBeds * bedRate
+  return { room, beds, total: room + beds }
+}
+
 export const toISO = (d: Date) => {
   const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), day = String(d.getDate()).padStart(2, '0')
   return `${y}-${m}-${day}`

@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { useApp } from '../lib/app'
 import type { Client, ReservationFull, ResStatus } from '../lib/types'
-import { addDays, errMsg, money, nights, today } from '../lib/util'
+import { addDays, errMsg, money, nights, stayPrice, today } from '../lib/util'
 import { Field, Modal } from './ui'
 
-interface Props { unitId: number; checkIn?: string; existing?: ReservationFull; onClose(): void; onSaved(): void }
+interface Props { unitId: number; checkIn?: string; checkOut?: string; existing?: ReservationFull; onClose(): void; onSaved(): void }
 
-export default function ReservationForm({ unitId, checkIn, existing, onClose, onSaved }: Props) {
+export default function ReservationForm({ unitId, checkIn, checkOut, existing, onClose, onSaved }: Props) {
   const { units, settings, toast } = useApp()
   const [clients, setClients] = useState<Client[]>([])
   const [clientId, setClientId] = useState(existing?.client_id || '')
@@ -17,15 +17,23 @@ export default function ReservationForm({ unitId, checkIn, existing, onClose, on
   const [f, setF] = useState({
     unit_id: existing?.unit_id || unitId,
     check_in: existing?.check_in || checkIn || today(),
-    check_out: existing?.check_out || addDays(checkIn || today(), 2),
+    check_out: existing?.check_out || checkOut || addDays(checkIn || today(), 2),
     guests: existing?.guests || 2,
+    extra_beds: existing?.extra_beds || 0,
     status: (existing?.status || 'confirmed') as ResStatus,
     notes: existing?.notes || '',
   })
   const unit = units.find(u => u.id === Number(f.unit_id))
   const n = Math.max(0, nights(f.check_in, f.check_out))
-  const suggested = n * (unit?.nightly_rate || 0)
+  const bedRate = settings.extra_bed_rate
+  const price = stayPrice(n, unit?.nightly_rate || 0, f.extra_beds, bedRate)
+  const suggested = price.total
+  // New booking: the total follows the price until someone types their own amount.
+  // Editing: keep the saved total (it may have a discount) unless asked to recalculate.
   const [total, setTotal] = useState<string>(existing ? String(existing.total_amount) : '')
+  const manual = total !== ''
+  const breakdown = `${n} night${n === 1 ? '' : 's'} × ${money(unit?.nightly_rate || 0, settings.currency)}`
+    + (f.extra_beds ? ` + ${f.extra_beds} extra bed${f.extra_beds === 1 ? '' : 's'} × ${n} × ${money(bedRate, settings.currency)}` : '')
   const [deposit, setDeposit] = useState('')
   const [method, setMethod] = useState('cash')
   const [saving, setSaving] = useState(false)
@@ -47,7 +55,7 @@ export default function ReservationForm({ unitId, checkIn, existing, onClose, on
     try {
       const cid = mode === 'existing' ? clientId : await api.saveClient({ ...newClient, notes: '' })
       const amount = total === '' ? suggested : Number(total)
-      const id = await api.saveReservation({ id: existing?.id, ...f, unit_id: Number(f.unit_id), guests: Number(f.guests), client_id: cid, total_amount: amount })
+      const id = await api.saveReservation({ id: existing?.id, ...f, unit_id: Number(f.unit_id), guests: Number(f.guests), extra_beds: Number(f.extra_beds), client_id: cid, total_amount: amount })
       if (Number(deposit) > 0) await api.addPayment({ reservation_id: id, amount: Number(deposit), method, paid_at: today(), note: 'Deposit' })
       toast(existing ? 'Reservation updated' : 'Reservation created')
       onSaved()
@@ -99,7 +107,7 @@ export default function ReservationForm({ unitId, checkIn, existing, onClose, on
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Guests"><input type="number" min={1} max={unit?.capacity || 20} className="input" value={f.guests} onChange={e => set('guests', Number(e.target.value))} /></Field>
+          <Field label="Guests"><input type="number" min={1} max={(unit?.capacity || 20) + f.extra_beds} className="input" value={f.guests} onChange={e => set('guests', Number(e.target.value))} /></Field>
           <Field label="Status">
             <select className="input" value={f.status} onChange={e => set('status', e.target.value as ResStatus)}>
               <option value="confirmed">Confirmed</option><option value="tentative">Tentative (on hold)</option>
@@ -107,9 +115,31 @@ export default function ReservationForm({ unitId, checkIn, existing, onClose, on
             </select>
           </Field>
         </div>
+        <div className="rounded-2xl border border-sand-200 bg-white p-3 space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm font-medium">Extra bed?</span>
+            <div className="flex gap-1 text-sm">
+              {([false, true] as const).map(yes => (
+                <button type="button" key={String(yes)} onClick={() => set('extra_beds', yes ? Math.max(1, f.extra_beds) : 0)}
+                  className={`rounded-lg px-4 py-1.5 ${(f.extra_beds > 0) === yes ? 'bg-stone-800 text-sand-50' : 'bg-sand-100'}`}>{yes ? 'Yes' : 'No'}</button>
+              ))}
+            </div>
+          </div>
+          {f.extra_beds > 0 && (
+            <Field label={`How many? (${money(bedRate, settings.currency)} per bed, per night)`}>
+              <select className="input" value={f.extra_beds} onChange={e => set('extra_beds', Number(e.target.value))}>
+                {[1, 2, 3, 4, 5, 6].map(k => <option key={k} value={k}>{k} extra bed{k === 1 ? '' : 's'} · {money(k * bedRate * n, settings.currency)} for {n} night{n === 1 ? '' : 's'}</option>)}
+              </select>
+            </Field>
+          )}
+        </div>
         <Field label={`Total (${settings.currency})`}>
-          <input type="number" step="0.01" min={0} className="input" value={total} placeholder={`${suggested} (${n} × ${money(unit?.nightly_rate || 0, settings.currency)})`} onChange={e => setTotal(e.target.value)} />
+          <input type="number" step="0.01" min={0} className="input" value={total} placeholder={String(suggested)} onChange={e => setTotal(e.target.value)} />
         </Field>
+        <div className="-mt-2 text-xs text-stone-700/70 flex flex-wrap items-center gap-x-2">
+          <span>Price: {breakdown} = <b>{money(suggested, settings.currency)}</b>{!manual && ' (used as total)'}</span>
+          {manual && Number(total) !== suggested && <button type="button" className="text-clay-600 underline" onClick={() => setTotal('')}>Use this price</button>}
+        </div>
         {!existing && (
           <div className="grid grid-cols-2 gap-3">
             <Field label="Deposit received now"><input type="number" step="0.01" min={0} className="input" value={deposit} onChange={e => setDeposit(e.target.value)} placeholder="0" /></Field>
