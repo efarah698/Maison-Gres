@@ -1,4 +1,4 @@
-import type { UnitRate, GuestMessage, AuditEntry, Availability, Client, Me, Payment, Profile, Reservation, ReservationFull, Role, Settings, Unit } from './types'
+import type { GuestMessage, AuditEntry, Availability, Client, Me, Payment, Profile, Reservation, ReservationFull, Role, Settings, Unit } from './types'
 import { supabaseApi } from './supabaseApi'
 import { demoApi } from './demoApi'
 
@@ -18,10 +18,6 @@ export interface Api {
   saveUnit(u: Unit): Promise<void>
   /** Change only the nightly rate of one unit. Admin and Manager. */
   setUnitRate(unitId: number, rate: number): Promise<void>
-  /** Seasonal / date prices. Admin, Manager, Auditor read; Admin and Manager write. */
-  listUnitRates(): Promise<UnitRate[]>
-  saveUnitRate(r: Omit<UnitRate, 'id'> & { id?: string }): Promise<void>
-  deleteUnitRate(id: string): Promise<void>
 
   /** Dates only. Available to every role, including Viewer. */
   availability(from: string, to: string): Promise<Availability[]>

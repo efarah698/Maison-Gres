@@ -29,7 +29,7 @@ export default function Dashboard() {
     <div>
       <PageHeader title={`Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 18 ? 'afternoon' : 'evening'}${me?.full_name ? ', ' + me.full_name.split(' ')[0] : ''}`}
         sub={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-        actions={can(me?.role, 'edit') ? <button className="btn-outline" onClick={() => setRates(true)}>Unit prices</button> : undefined} />
+        actions={can(me?.role, 'edit') ? <button className="btn-outline" onClick={() => setRates(true)}>Nightly rates</button> : undefined} />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
         <Stat label="Occupied tonight" value={`${occupied} / ${active.length}`} />

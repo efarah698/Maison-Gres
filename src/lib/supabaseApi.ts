@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Api } from './api'
-import type { Client, Payment, ReservationFull, Unit, UnitRate } from './types'
+import type { Client, Payment, ReservationFull, Unit } from './types'
 import { DEFAULT_EXTRA_BED_RATE, enrich } from './util'
 import { DEFAULT_TEMPLATES } from './messaging'
 
@@ -36,14 +36,6 @@ export function supabaseApi(url: string, anonKey: string): Api {
     },
     async listUnits() { return ok(await sb.from('units').select('*').order('id')).map((u: Unit) => ({ ...u, nightly_rate: Number(u.nightly_rate) })) },
     async saveUnit(u) { ok(await sb.from('units').upsert(u)) },
-    async listUnitRates() {
-      return ok(await sb.from('unit_rates').select('id,unit_id,label,start_date,end_date,nightly_rate').order('start_date')).map((r: UnitRate) => ({ ...r, nightly_rate: Number(r.nightly_rate) }))
-    },
-    async saveUnitRate(r) {
-      const { id, ...rest } = r
-      if (id) ok(await sb.from('unit_rates').update(rest).eq('id', id)); else ok(await sb.from('unit_rates').insert(rest))
-    },
-    async deleteUnitRate(id) { ok(await sb.from('unit_rates').delete().eq('id', id)) },
     async setUnitRate(unitId, rate) { ok(await sb.rpc('set_unit_rate', { p_unit: unitId, p_rate: rate })) },
 
     async availability(from, to) {

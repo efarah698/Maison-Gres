@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useApp } from '../lib/app'
 import { isFull, useBookings } from '../lib/useBookings'
 import { can, type ReservationFull } from '../lib/types'
-import { addDays, fmtDate, fmtDateLong, money, overlaps, stayPrice, today } from '../lib/util'
+import { addDays, fmtDate, fmtDateLong, overlaps, today } from '../lib/util'
 import ReservationForm from './ReservationForm'
 import ReservationDetail from './ReservationDetail'
 
@@ -10,8 +10,7 @@ type Show = 'all' | 'free' | 'booked'
 
 /** Pick a date (and optionally a number of nights) and see which units are free and which are reserved. */
 export default function DateAvailability() {
-  const { units, rates, settings, me, bump } = useApp()
-  const money_ = can(me?.role, 'finance')
+  const { units, me, bump } = useApp()
   const edit = can(me?.role, 'edit')
   const t = today()
   const [day, setDay] = useState(t)
@@ -65,10 +64,7 @@ export default function DateAvailability() {
           <li key={u.id} className="flex items-center justify-between gap-3 py-2.5 min-h-[52px]">
             <div className="text-sm min-w-0">
               <b>{u.name}</b>
-              {hits.length === 0 ? <span className="block text-xs text-stone-700/60">Free{n > 1 ? ' for all nights' : ''}{money_ && (() => {
-                const p = stayPrice(u, rates, day, end, 0, 0)
-                return ` · ${n > 1 ? `${money(p.total, settings.currency)} total` : `${money(p.total, settings.currency)}/night`}${p.groups.some(g => g.label) ? ` (${p.groups.find(g => g.label)?.label})` : ''}`
-              })()}</span> : hits.map(r => (
+              {hits.length === 0 ? <span className="block text-xs text-stone-700/60">Free{n > 1 ? ' for all nights' : ''}</span> : hits.map(r => (
                 <button type="button" key={r.id} disabled={!isFull(r)} onClick={() => isFull(r) && setOpen(r)}
                   className="block text-left text-xs text-stone-700/80 disabled:cursor-default">
                   {who(r)}: {fmtDate(r.check_in)} → {fmtDate(r.check_out)}{r.status === 'tentative' && <span className="text-blue-700"> · on hold</span>}

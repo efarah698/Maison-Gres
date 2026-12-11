@@ -8,7 +8,7 @@ import { Field, Modal } from './ui'
 interface Props { unitId: number; checkIn?: string; checkOut?: string; existing?: ReservationFull; onClose(): void; onSaved(): void }
 
 export default function ReservationForm({ unitId, checkIn, checkOut, existing, onClose, onSaved }: Props) {
-  const { units, rates, settings, toast } = useApp()
+  const { units, settings, toast } = useApp()
   const [clients, setClients] = useState<Client[]>([])
   const [clientId, setClientId] = useState(existing?.client_id || '')
   const [search, setSearch] = useState(existing?.client?.full_name || '')
@@ -26,18 +26,17 @@ export default function ReservationForm({ unitId, checkIn, checkOut, existing, o
   const unit = units.find(u => u.id === Number(f.unit_id))
   const n = Math.max(0, nights(f.check_in, f.check_out))
   const bedRate = settings.extra_bed_rate
-  // Price per night typed for this booking only. Empty = the unit's price for each date (normal or season).
+  // Price per night typed by the manager for this booking only. Empty = the unit's usual price.
   const [rateStr, setRateStr] = useState(existing?.rate_override != null ? String(existing.rate_override) : '')
   const override = rateStr === '' ? null : Number(rateStr)
-  const auto = stayPrice(unit, rates, f.check_in, f.check_out, 0, 0)
-  const price = stayPrice(unit, rates, f.check_in, f.check_out, f.extra_beds, bedRate, override)
+  const nightly = override ?? (unit?.nightly_rate || 0)
+  const price = stayPrice(n, nightly, f.extra_beds, bedRate)
   const suggested = price.total
-  const autoLabel = auto.groups.length === 1 ? String(auto.groups[0].rate) : auto.groups.length > 1 ? 'varies by date' : String(unit?.nightly_rate ?? '')
   // New booking: the total follows the price until someone types their own amount.
   // Editing: keep the saved total (it may have a discount) unless asked to recalculate.
   const [total, setTotal] = useState<string>(existing ? String(existing.total_amount) : '')
   const manual = total !== ''
-  const breakdown = (price.groups.length ? price.groups.map(g => `${g.count} night${g.count === 1 ? '' : 's'} × ${money(g.rate, settings.currency)}${g.label ? ` (${g.label})` : ''}`).join(' + ') : '0 nights')
+  const breakdown = `${n} night${n === 1 ? '' : 's'} × ${money(nightly, settings.currency)}${override != null ? ' (special)' : ''}`
     + (f.extra_beds ? ` + ${f.extra_beds} extra bed${f.extra_beds === 1 ? '' : 's'} × ${n} × ${money(bedRate, settings.currency)}` : '')
   const [deposit, setDeposit] = useState('')
   const [method, setMethod] = useState('cash')
@@ -140,12 +139,12 @@ export default function ReservationForm({ unitId, checkIn, checkOut, existing, o
           )}
         </div>
         <Field label={`Price per night (${settings.currency})`}>
-          <input type="number" inputMode="decimal" step="0.01" min={0} className="input" value={rateStr} placeholder={`${autoLabel} (unit price)`}
+          <input type="number" inputMode="decimal" step="0.01" min={0} className="input" value={rateStr} placeholder={`${unit?.nightly_rate ?? ''} (unit's usual price)`}
             onChange={e => { setRateStr(e.target.value); setTotal('') }} />
         </Field>
         <p className="-mt-2 text-xs text-stone-700/70">
-          {override == null ? <>Leave empty to use the unit's price{auto.groups.some(g => g.label) ? ' (season prices included)' : ''}. Type a price to charge this guest something else.</>
-            : <>Special price for this booking only. <button type="button" className="text-clay-600 underline" onClick={() => { setRateStr(''); setTotal('') }}>Back to unit price</button></>}
+          {override == null ? <>Leave empty to use the unit's usual price. Type a price to charge this guest something else.</>
+            : <>Special price for this booking only. <button type="button" className="text-clay-600 underline" onClick={() => { setRateStr(''); setTotal('') }}>Back to usual price</button></>}
         </p>
         <Field label={`Total (${settings.currency})`}>
           <input type="number" step="0.01" min={0} className="input" value={total} placeholder={String(suggested)} onChange={e => setTotal(e.target.value)} />
