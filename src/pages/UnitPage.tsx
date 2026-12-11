@@ -6,6 +6,7 @@ import { can, type ReservationFull } from '../lib/types'
 import { addDays, fmtDate, money, occupiesDay, PAY_STYLE, toISO, today } from '../lib/util'
 import ReservationDetail from '../components/ReservationDetail'
 import ReservationForm from '../components/ReservationForm'
+import RatesEditor from '../components/RatesEditor'
 import { Empty, PayBadge, StatusBadge } from '../components/ui'
 
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -23,6 +24,7 @@ export default function UnitPage() {
   const edit = can(me?.role, 'edit')
   const [open, setOpen] = useState<ReservationFull | null>(null)
   const [form, setForm] = useState<{ checkIn?: string; existing?: ReservationFull } | null>(null)
+  const [rateOpen, setRateOpen] = useState(false)
   const t = today()
 
   const cells = useMemo(() => {
@@ -50,7 +52,8 @@ export default function UnitPage() {
       <div className="flex flex-wrap items-end justify-between gap-3 mt-1 mb-5">
         <div>
           <h1 className="text-3xl md:text-4xl font-semibold">{unit.name}</h1>
-          <p className="text-sm text-stone-700/70">{unit.description} · sleeps {unit.capacity}{full && ` · ${money(unit.nightly_rate, settings.currency)}/night`}</p>
+          <p className="text-sm text-stone-700/70">{unit.description} · sleeps {unit.capacity}{full && ` · ${money(unit.nightly_rate, settings.currency)}/night`}
+            {edit && <button className="ml-2 text-clay-600 underline no-print" onClick={() => setRateOpen(true)}>Change rate</button>}</p>
         </div>
         {edit && <button className="btn-accent" onClick={() => setForm({})}>+ New reservation</button>}
       </div>
@@ -113,6 +116,7 @@ export default function UnitPage() {
       </div>
 
       {open && <ReservationDetail r={open} onClose={() => setOpen(null)} onChanged={done} onEdit={() => { setForm({ existing: open }); setOpen(null) }} />}
+      {rateOpen && <RatesEditor onlyUnit={unitId} onClose={() => setRateOpen(false)} />}
       {form && <ReservationForm unitId={unitId} checkIn={form.checkIn} existing={form.existing} onClose={() => setForm(null)} onSaved={done} />}
     </div>
   )

@@ -7,7 +7,7 @@ export interface Client { id: string; full_name: string; phone: string; email: s
 export interface Payment { id: string; reservation_id: string; amount: number; method: string; paid_at: string; note: string }
 export interface Reservation {
   id: string; unit_id: number; client_id: string; check_in: string; check_out: string
-  guests: number; total_amount: number; status: ResStatus; notes: string; created_at?: string
+  guests: number; extra_beds: number; total_amount: number; status: ResStatus; notes: string; created_at?: string
   checked_in_at?: string | null; checked_out_at?: string | null
 }
 export interface ReservationFull extends Reservation {
@@ -20,7 +20,7 @@ export interface AuditEntry {
   id: number; actor_email: string | null; action: string; table_name: string; record_id: string
   before: Record<string, unknown> | null; after: Record<string, unknown> | null; created_at: string
 }
-export interface Settings { resort_name: string; currency: string; country_code: string; welcome_template: string; goodbye_template: string }
+export interface Settings { resort_name: string; currency: string; country_code: string; welcome_template: string; goodbye_template: string; extra_bed_rate: number }
 export interface GuestMessage { reservation_id: string; kind: 'welcome' | 'goodbye' | 'other'; channel: 'whatsapp_link' | 'whatsapp_api'; to_phone: string; body: string; status: string }
 export interface Me { id: string; email: string; full_name: string; role: Role }
 

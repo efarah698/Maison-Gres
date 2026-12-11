@@ -28,7 +28,7 @@ Deno.serve(async (req) => {
   const to = iso(new Date(now.getTime() + 400 * 86400000))
   const [{ data: rows, error }, { data: settings }] = await Promise.all([
     sb.from('reservations')
-      .select('id, unit_id, check_in, check_out, guests, total_amount, status, unit:units(name), client:clients(full_name, phone), payments(amount)')
+      .select('id, unit_id, check_in, check_out, guests, extra_beds, total_amount, status, unit:units(name), client:clients(full_name, phone), payments(amount)')
       .neq('status', 'cancelled').gte('check_out', from).lte('check_in', to).order('check_in'),
     sb.from('settings').select('resort_name, currency').eq('id', 1).maybeSingle(),
   ])
@@ -47,7 +47,7 @@ Deno.serve(async (req) => {
     const tentative = x.status === 'tentative' ? ' (tentative)' : ''
     const summary = details ? `${unit}: ${x.client?.full_name ?? 'Guest'}${tentative}` : `${unit}: Booked${tentative}`
     const desc = details
-      ? `Phone: ${x.client?.phone ?? ''}\nGuests: ${x.guests}\nTotal: ${x.total_amount} ${cur}\nBalance due: ${balance.toFixed(2)} ${cur}`
+      ? `Phone: ${x.client?.phone ?? ''}\nGuests: ${x.guests}${x.extra_beds ? ` + ${x.extra_beds} extra bed(s)` : ''}\nTotal: ${x.total_amount} ${cur}\nBalance due: ${balance.toFixed(2)} ${cur}`
       : `Check-in ${x.check_in}, check-out ${x.check_out}`
     lines.push('BEGIN:VEVENT', `UID:${x.id}@maison-gres`, `DTSTAMP:${stamp}`,
       `DTSTART;VALUE=DATE:${d(x.check_in)}`, `DTEND;VALUE=DATE:${d(x.check_out)}`,
