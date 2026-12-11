@@ -53,7 +53,7 @@ export default function UnitPage() {
         <div>
           <h1 className="text-3xl md:text-4xl font-semibold">{unit.name}</h1>
           <p className="text-sm text-stone-700/70">{unit.description} · sleeps {unit.capacity}{full && ` · ${money(unit.nightly_rate, settings.currency)}/night`}
-            {edit && <button className="ml-2 text-clay-600 underline no-print" onClick={() => setRateOpen(true)}>Change rate</button>}</p>
+            {edit && <button className="ml-2 text-clay-600 underline no-print" onClick={() => setRateOpen(true)}>Change prices</button>}</p>
         </div>
         {edit && <button className="btn-accent" onClick={() => setForm({})}>+ New reservation</button>}
       </div>

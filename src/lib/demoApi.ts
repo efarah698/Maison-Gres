@@ -1,6 +1,6 @@
 import type { Api } from './api'
 import { DEFAULT_TEMPLATES } from './messaging'
-import type { AuditEntry, Client, Me, Payment, Profile, Reservation, Role, Settings, Unit } from './types'
+import type { UnitRate, AuditEntry, Client, Me, Payment, Profile, Reservation, Role, Settings, Unit } from './types'
 import { parseISO, addDays, enrich, nights, overlaps, today, DEFAULT_EXTRA_BED_RATE } from './util'
 
 /** In-memory sample data so the app can be explored without a backend. Nothing is saved. */
@@ -59,7 +59,10 @@ function seedData() {
     { id: 'u-auditor', email: 'accountant@maison-gres.test', full_name: 'Accountant', role: 'auditor', active: true, created_at: new Date().toISOString() },
     { id: 'u-viewer', email: 'housekeeping@maison-gres.test', full_name: 'Housekeeping', role: 'viewer', active: true, created_at: new Date().toISOString() },
   ]
-  return { units, clients, reservations, payments, profiles }
+  // Demo season: higher prices over Christmas / New Year.
+  const y = Number(t.slice(0, 4)) - (t.slice(5) < '01-06' ? 1 : 0)
+  const unitRates: UnitRate[] = units.map(u => ({ id: uid(), unit_id: u.id, label: 'Christmas & New Year', start_date: `${y}-12-20`, end_date: `${y + 1}-01-05`, nightly_rate: Math.round(u.nightly_rate * 1.4) }))
+  return { units, clients, reservations, payments, profiles, unitRates }
 }
 
 export function demoApi(): DemoApi {
@@ -92,6 +95,19 @@ export function demoApi(): DemoApi {
       need('admin'); const i = db.units.findIndex(x => x.id === u.id)
       log(i >= 0 ? 'update' : 'insert', 'units', String(u.id), i >= 0 ? db.units[i] : null, u)
       if (i >= 0) db.units[i] = { ...u }; else db.units.push({ ...u })
+    },
+    async listUnitRates() { need('admin', 'manager', 'auditor'); return delay([...db.unitRates].sort((a, b) => a.start_date.localeCompare(b.start_date))) },
+    async saveUnitRate(r) {
+      need('admin', 'manager')
+      if (r.end_date < r.start_date) throw new Error('The end date must be on or after the start date.')
+      if (db.unitRates.some(x => x.id !== r.id && x.unit_id === r.unit_id && x.start_date <= r.end_date && r.start_date <= x.end_date))
+        throw new Error('no_rate_overlap')
+      if (r.id) { const i = db.unitRates.findIndex(x => x.id === r.id); log('update', 'unit_rates', r.id, db.unitRates[i], r); db.unitRates[i] = { ...r, id: r.id } }
+      else { const row = { ...r, id: uid() }; db.unitRates.push(row); log('insert', 'unit_rates', row.id, null, row) }
+    },
+    async deleteUnitRate(id) {
+      need('admin', 'manager'); const i = db.unitRates.findIndex(x => x.id === id)
+      log('delete', 'unit_rates', id, db.unitRates[i], null); db.unitRates.splice(i, 1)
     },
     async setUnitRate(unitId, rate) {
       need('admin', 'manager'); if (!(rate >= 0)) throw new Error('Rate must be 0 or more.')

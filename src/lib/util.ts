@@ -1,13 +1,31 @@
 import { toWhatsAppNumber } from './messaging'
-import type { PayStatus, Payment, Reservation, ReservationFull, Client } from './types'
+import type { PayStatus, Payment, Reservation, ReservationFull, Client, UnitRate } from './types'
 
 /** Price of one extra bed for one night until the admin changes it in Settings. */
 export const DEFAULT_EXTRA_BED_RATE = 25
 
-/** Suggested total: (unit rate + extra beds x bed rate) x nights. */
-export const stayPrice = (n: number, nightlyRate: number, extraBeds: number, bedRate: number) => {
-  const room = n * nightlyRate, beds = n * extraBeds * bedRate
-  return { room, beds, total: room + beds }
+/** Price of one unit for one night: a season covering that night wins, otherwise the unit's normal rate. */
+export function nightRate(unit: { id: number; nightly_rate: number }, rates: UnitRate[], night: string) {
+  const p = rates.find(r => r.unit_id === unit.id && r.start_date <= night && night <= r.end_date)
+  return p ? { rate: p.nightly_rate, label: p.label || 'Season' } : { rate: unit.nightly_rate, label: '' }
+}
+
+/** Suggested total for a stay, night by night. `override` (one price for every night) beats seasons. */
+export function stayPrice(unit: { id: number; nightly_rate: number } | undefined, rates: UnitRate[], checkIn: string, checkOut: string,
+  extraBeds: number, bedRate: number, override?: number | null) {
+  const n = Math.max(0, nights(checkIn, checkOut))
+  const list = unit ? Array.from({ length: n }, (_, i) => {
+    const night = addDays(checkIn, i)
+    return { night, ...(override != null ? { rate: override, label: 'Special' } : nightRate(unit, rates, night)) }
+  }) : []
+  const room = list.reduce((s, x) => s + x.rate, 0), beds = n * extraBeds * bedRate
+  // Group consecutive nights at the same price for a short breakdown: "3 × $90 + 2 × $150 (Christmas)"
+  const groups: { count: number; rate: number; label: string }[] = []
+  for (const x of list) {
+    const g = groups[groups.length - 1]
+    if (g && g.rate === x.rate && g.label === x.label) g.count++; else groups.push({ count: 1, rate: x.rate, label: x.label })
+  }
+  return { n, room, beds, total: Math.round((room + beds) * 100) / 100, groups }
 }
 
 export const toISO = (d: Date) => {
@@ -88,6 +106,7 @@ export function buildICS(events: IcsEvent[], calName = 'Maison Gres') {
 
 export const errMsg = (e: unknown) => {
   const m = (e as { message?: string; code?: string })
+  if (/no_rate_overlap/i.test(m?.message || '')) return 'This unit already has a price for some of those dates. Change or delete that period first.'
   if (m?.code === '23P01' || /no_overlap|exclusion/i.test(m?.message || '')) return 'This unit is already booked for some of those dates.'
   if (m?.code === '42501' || /row-level security|permission denied/i.test(m?.message || '')) return 'Your role is not allowed to do that.'
   return m?.message || String(e)

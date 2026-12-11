@@ -1,11 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { api } from './api'
 import { DEFAULT_TEMPLATES } from './messaging'
-import type { Me, Settings, Unit } from './types'
+import { can, type Me, type Settings, type Unit, type UnitRate } from './types'
 import { DEFAULT_EXTRA_BED_RATE, errMsg } from './util'
 
 interface Ctx {
   me: Me | null; settings: Settings; units: Unit[]
+  /** Seasonal prices. Empty for Viewer (no money). */
+  rates: UnitRate[]
   refresh(): Promise<void>; toast(msg: string, kind?: 'ok' | 'err'): void
   /** Bumps whenever bookings change, so pages re-fetch. */
   version: number; bump(): void
@@ -18,6 +20,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
   const [settings, setSettings] = useState<Settings>({ resort_name: 'Maison Gres', currency: 'USD', country_code: '961', welcome_template: DEFAULT_TEMPLATES.welcome, goodbye_template: DEFAULT_TEMPLATES.goodbye, extra_bed_rate: DEFAULT_EXTRA_BED_RATE })
   const [units, setUnits] = useState<Unit[]>([])
+  const [rates, setRates] = useState<UnitRate[]>([])
   const [toastMsg, setToast] = useState<{ msg: string; kind: 'ok' | 'err' } | null>(null)
   const [version, setVersion] = useState(0)
   const [fatal, setFatal] = useState<string | null>(null)
@@ -31,8 +34,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const m = await api.getMe()
       setMe(m)
       if (m) {
-        const [s, u] = await Promise.all([api.getSettings(), api.listUnits()])
-        setSettings(s); setUnits(u)
+        const [s, u, r] = await Promise.all([api.getSettings(), api.listUnits(),
+          // Before migration 0007 the table doesn't exist: just no seasons.
+          can(m.role, 'finance') ? api.listUnitRates().catch(() => [] as UnitRate[]) : Promise.resolve([] as UnitRate[])])
+        setSettings(s); setUnits(u); setRates(r)
       }
       setFatal(null)
     } catch (e) { setMe(null); setFatal(errMsg(e)) }
@@ -48,7 +53,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   if (loading) return <div className="min-h-screen grid place-items-center text-stone-700/60">Loading…</div>
   return (
-    <AppCtx.Provider value={{ me, settings, units, refresh, toast, version, bump: () => setVersion(v => v + 1) }}>
+    <AppCtx.Provider value={{ me, settings, units, rates, refresh, toast, version, bump: () => setVersion(v => v + 1) }}>
       {fatal && !me && <div className="bg-red-50 text-red-800 text-sm p-3 text-center">{fatal}</div>}
       {children}
       {toastMsg && (

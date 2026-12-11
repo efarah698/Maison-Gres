@@ -3,11 +3,13 @@ export type ResStatus = 'tentative' | 'confirmed' | 'cancelled'
 export type PayStatus = 'paid' | 'partial' | 'unpaid'
 
 export interface Unit { id: number; name: string; description: string; capacity: number; nightly_rate: number; active: boolean }
+/** A price period: every night from start_date to end_date (both included) costs nightly_rate. */
+export interface UnitRate { id: string; unit_id: number; label: string; start_date: string; end_date: string; nightly_rate: number }
 export interface Client { id: string; full_name: string; phone: string; email: string; id_number: string; notes: string; created_at: string }
 export interface Payment { id: string; reservation_id: string; amount: number; method: string; paid_at: string; note: string }
 export interface Reservation {
   id: string; unit_id: number; client_id: string; check_in: string; check_out: string
-  guests: number; extra_beds: number; total_amount: number; status: ResStatus; notes: string; created_at?: string
+  guests: number; extra_beds: number; rate_override?: number | null; total_amount: number; status: ResStatus; notes: string; created_at?: string
   checked_in_at?: string | null; checked_out_at?: string | null
 }
 export interface ReservationFull extends Reservation {

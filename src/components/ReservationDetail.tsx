@@ -58,7 +58,8 @@ export default function ReservationDetail({ r, onClose, onEdit, onChanged }: Pro
           <div className="card p-3"><dt className="label">Check-out</dt><dd className="font-medium">{fmtDateLong(r.check_out)}</dd></div>
           <div className="card p-3"><dt className="label">Nights / guests</dt><dd className="font-medium">{nights(r.check_in, r.check_out)} nights · {r.guests} guests</dd>
             {r.extra_beds > 0 && <dd className="text-xs text-clay-600">+ {r.extra_beds} extra bed{r.extra_beds === 1 ? '' : 's'}</dd>}</div>
-          <div className="card p-3"><dt className="label">Total</dt><dd className="font-medium tabular-nums">{money(r.total_amount, cur)}</dd></div>
+          <div className="card p-3"><dt className="label">Total</dt><dd className="font-medium tabular-nums">{money(r.total_amount, cur)}</dd>
+            {r.rate_override != null && <dd className="text-xs text-clay-600">special price {money(r.rate_override, cur)}/night</dd>}</div>
           <div className="card p-3"><dt className="label">Paid</dt><dd className="font-medium tabular-nums text-emerald-700">{money(r.paid, cur)}</dd></div>
           <div className="card p-3"><dt className="label">Balance</dt><dd className={`font-medium tabular-nums ${r.balance > 0 ? 'text-red-700' : ''}`}>{money(r.balance, cur)}</dd></div>
         </dl>
