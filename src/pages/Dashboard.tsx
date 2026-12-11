@@ -7,6 +7,7 @@ import { isFull, useBookings } from '../lib/useBookings'
 import { addDays, fmtDate, occupiesDay, PAY_STYLE, today } from '../lib/util'
 import { PageHeader, Stat } from '../components/ui'
 import DateAvailability from '../components/DateAvailability'
+import UnitsCalendar from '../components/UnitsCalendar'
 import RatesEditor from '../components/RatesEditor'
 import { can } from '../lib/types'
 
@@ -15,6 +16,7 @@ export default function Dashboard() {
   const nav = useNavigate()
   const [open, setOpen] = useState<ReservationFull | null>(null)
   const [rates, setRates] = useState(false)
+  const [view, setView] = useState<'calendar' | 'date'>('calendar')
   const t = today(), tomorrow = addDays(t, 1)
   const { rows, full, loading } = useBookings(addDays(t, -1), addDays(t, 120))
   const active = units.filter(u => u.active)
@@ -72,7 +74,14 @@ export default function Dashboard() {
         </div>
       )}
 
-      <DateAvailability />
+      <div className="card p-4 mb-5">
+        <div className="flex gap-1 mb-4 text-sm">
+          {([['calendar', 'Calendar'], ['date', 'Check a date']] as const).map(([k, l]) => (
+            <button key={k} type="button" onClick={() => setView(k)} className={`flex-1 sm:flex-none sm:px-5 rounded-lg py-1.5 ${view === k ? 'bg-stone-800 text-sand-50' : 'bg-sand-100'}`}>{l}</button>
+          ))}
+        </div>
+        {view === 'calendar' ? <UnitsCalendar /> : <DateAvailability />}
+      </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {active.map(u => {
