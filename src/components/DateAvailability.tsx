@@ -35,8 +35,7 @@ export default function DateAvailability() {
   )
 
   return (
-    <div className="card p-4 mb-5">
-      <div className="text-xs uppercase tracking-wide text-clay-600 font-semibold mb-3">Check a date</div>
+    <div>
       <div className="flex flex-wrap items-end gap-3">
         <label className="block"><span className="label">Date</span>
           <input type="date" className="input !w-auto" value={day} onChange={e => e.target.value && setDay(e.target.value)} /></label>
