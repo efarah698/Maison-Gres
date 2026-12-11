@@ -46,7 +46,7 @@ export function supabaseApi(url: string, anonKey: string): Api {
       if (from) q = q.gte('check_out', from)
       if (to) q = q.lte('check_in', to)
       const rows = ok(await q) as (ReservationFull & { client: Client; payments: Payment[] })[]
-      return rows.map(({ client, payments, ...r }) => enrich({ ...r, extra_beds: r.extra_beds ?? 0 }, client, (payments || []).map((p: Payment) => ({ ...p, amount: Number(p.amount) }))))
+      return rows.map(({ client, payments, ...r }) => enrich({ ...r, extra_beds: r.extra_beds ?? 0, rate_override: r.rate_override == null ? null : Number(r.rate_override) }, client, (payments || []).map((p: Payment) => ({ ...p, amount: Number(p.amount) }))))
     },
     async saveReservation(r) {
       const { id, ...rest } = r
