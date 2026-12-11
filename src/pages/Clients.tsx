@@ -4,6 +4,7 @@ import { useApp } from '../lib/app'
 import { can, type Client, type ReservationFull } from '../lib/types'
 import { download, errMsg, fmtDate, money, toCSV, waLink } from '../lib/util'
 import ClientForm from '../components/ClientForm'
+import DeleteClient from '../components/DeleteClient'
 import { Empty, PageHeader, PayBadge, StatusBadge } from '../components/ui'
 
 export default function Clients() {
@@ -13,6 +14,7 @@ export default function Clients() {
   const [q, setQ] = useState('')
   const [openId, setOpenId] = useState<string | null>(null)
   const [form, setForm] = useState<{ client?: Client } | null>(null)
+  const [del, setDel] = useState<Client | null>(null)
   const cur = settings.currency
   useEffect(() => { Promise.all([api.listClients(), api.listReservations()]).then(([c, r]) => { setClients(c); setRes(r) }).catch(e => toast(errMsg(e), 'err')) }, [version, toast])
 
@@ -53,6 +55,7 @@ export default function Clients() {
                     {c.phone && <a className="btn-outline" href={`tel:${c.phone.replace(/\s/g, '')}`}>📞 Call</a>}
                     {c.phone && <a className="btn-outline" href={waLink(c.phone, settings.country_code)} target="_blank" rel="noreferrer">💬 WhatsApp</a>}
                     {can(me?.role, 'edit') && <button className="btn-outline" onClick={() => setForm({ client: c })}>Edit</button>}
+                    {can(me?.role, 'admin') && <button className="btn-danger ml-auto" onClick={() => setDel(c)}>Delete client</button>}
                   </div>
                   {c.notes && <p className="text-sm bg-sand-100 rounded-xl p-3">{c.notes}</p>}
                   {c.id_number && <p className="text-xs text-stone-700/70">ID / passport: {c.id_number}</p>}
@@ -69,6 +72,7 @@ export default function Clients() {
           ))}
         </ul>
       )}
+      {del && <DeleteClient client={del} bookings={res.filter(r => r.client_id === del.id)} onClose={() => setDel(null)} onDone={() => { setDel(null); setOpenId(null); bump() }} />}
       {form && <ClientForm client={form.client} onClose={() => setForm(null)} onSaved={() => { setForm(null); bump() }} />}
     </div>
   )

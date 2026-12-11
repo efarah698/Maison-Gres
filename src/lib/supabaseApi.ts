@@ -59,6 +59,7 @@ export function supabaseApi(url: string, anonKey: string): Api {
       if (id) { ok(await sb.from('clients').update(rest).eq('id', id)); return id }
       return ok(await sb.from('clients').insert(rest).select('id').single()).id
     },
+    async deleteClient(id, withBookings) { ok(await sb.rpc('delete_client', { p_client: id, p_with_bookings: withBookings })) },
     async addPayment(p) { ok(await sb.from('payments').insert(p)) },
     async setStay(id, patch) { ok(await sb.from('reservations').update(patch).eq('id', id)) },
     async logMessage(m) { ok(await sb.from('guest_messages').insert(m)) },
@@ -80,10 +81,9 @@ export function supabaseApi(url: string, anonKey: string): Api {
       return ok(await sb.from('audit_log').select('*').order('created_at', { ascending: false }).limit(limit))
     },
     async exportAll() {
-      const [units, clients, reservations, payments, settings] = await Promise.all([
-        sb.from('units').select('*'), sb.from('clients').select('*'), sb.from('reservations').select('*'),
-        sb.from('payments').select('*'), sb.from('settings').select('*')])
-      return { exported_at: new Date().toISOString(), units: ok(units), clients: ok(clients), reservations: ok(reservations), payments: ok(payments), settings: ok(settings) }
+      const tables = ['units', 'clients', 'reservations', 'payments', 'settings', 'guest_messages', 'profiles', 'audit_log'] as const
+      const res = await Promise.all(tables.map(t => sb.from(t).select('*')))
+      return { exported_at: new Date().toISOString(), ...Object.fromEntries(tables.map((t, i) => [t, ok(res[i])])) }
     },
 
     async getFeedUrl() {

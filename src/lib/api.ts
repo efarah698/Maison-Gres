@@ -26,6 +26,8 @@ export interface Api {
   saveReservation(r: Omit<Reservation, 'id'> & { id?: string }): Promise<string>
   listClients(): Promise<Client[]>
   saveClient(c: Omit<Client, 'id' | 'created_at'> & { id?: string }): Promise<string>
+  /** IT Admin only. withBookings also deletes the client's bookings and payments. */
+  deleteClient(id: string, withBookings: boolean): Promise<void>
   addPayment(p: Omit<Payment, 'id'>): Promise<void>
   /** Set or clear the check-in / check-out time. Admin and Manager only. */
   setStay(id: string, patch: { checked_in_at?: string | null; checked_out_at?: string | null }): Promise<void>

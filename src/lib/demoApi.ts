@@ -134,6 +134,18 @@ export function demoApi(): DemoApi {
       const id = uid(); const row = { ...c, id, created_at: new Date().toISOString() }
       db.clients.push(row); log('insert', 'clients', id, null, row); return id
     },
+    async deleteClient(id, withBookings) {
+      need('admin')
+      const mine = db.reservations.filter(r => r.client_id === id)
+      if (mine.length && !withBookings) throw new Error(`This client has ${mine.length} booking(s). Tick "also delete their bookings" to delete them too.`)
+      for (const r of mine) {
+        for (const p of db.payments.filter(p => p.reservation_id === r.id)) log('delete', 'payments', p.id, p, null)
+        db.payments = db.payments.filter(p => p.reservation_id !== r.id)
+        log('delete', 'reservations', r.id, r, null)
+      }
+      db.reservations = db.reservations.filter(r => r.client_id !== id)
+      const i = db.clients.findIndex(c => c.id === id); log('delete', 'clients', id, db.clients[i], null); db.clients.splice(i, 1)
+    },
     async addPayment(p) { need('admin', 'manager'); const row = { ...p, id: uid() }; db.payments.push(row); log('insert', 'payments', row.id, null, row) },
     async setStay(id, patch) {
       need('admin', 'manager'); const r = db.reservations.find(x => x.id === id)!
@@ -162,7 +174,7 @@ export function demoApi(): DemoApi {
     },
     async resetPassword() { need('admin') },
     async listAudit() { need('admin', 'auditor'); return delay(audit) },
-    async exportAll() { need('admin'); return delay({ exported_at: new Date().toISOString(), ...db, settings }) },
+    async exportAll() { need('admin'); return delay({ exported_at: new Date().toISOString(), ...db, settings, audit_log: audit }) },
 
     async getFeedUrl() { return 'https://YOUR-PROJECT.supabase.co/functions/v1/ical?token=demo-token-shown-after-setup' },
     async rotateFeed() { return 'https://YOUR-PROJECT.supabase.co/functions/v1/ical?token=demo-token-' + uid() },
