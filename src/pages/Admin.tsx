@@ -227,7 +227,7 @@ function SettingsTab() {
       </form>
       <div className="card p-4 space-y-3">
         <h3 className="text-xl font-semibold">Backup</h3>
-        <p className="text-sm text-stone-700/80">Downloads every unit, client, reservation and payment as one JSON file. Do this monthly and keep it somewhere safe. The free Supabase plan has no automatic backups you can restore yourself.</p>
+        <p className="text-sm text-stone-700/80">Downloads everything (units, clients, bookings, payments, messages, users, audit log) as one file. The nightly automatic backup is the main safety net; this is an extra copy you can keep on your PC or a USB stick.</p>
         <button className="btn-outline" onClick={backup}>Download full backup</button>
       </div>
     </div>
