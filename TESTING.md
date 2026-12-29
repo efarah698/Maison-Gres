@@ -32,7 +32,8 @@ Create one test user per role (Admin → Users → Add user), then sign in as ea
 
 ## Viewer
 - [ ] Sees only Units and Account
-- [ ] Calendar shows booked days in dark grey, **no names, no amounts**, and clicking a booked day does nothing
+- [ ] Calendar shows booked days in dark grey, **no names, no amounts**; tapping a booked day shows guests, breakfast and the staff note only
+- [ ] Home shows a "Today" list with number of guests, breakfast yes/no and special notes
 - [ ] Typing `#/clients` or `#/reports` → bounced to home
 - [ ] Their calendar feed shows "Unit X: Booked" without names
 
@@ -44,6 +45,7 @@ This proves the protection is in the database, not just hidden buttons.
    fetch('https://YOUR-PROJECT.supabase.co/rest/v1/clients?select=*', { headers: { apikey: 'YOUR-ANON-KEY', Authorization: 'Bearer ' + t } }).then(r => r.json()).then(console.log)
    ```
 2. Result **must be `[]`** (empty list). If you see client names, stop and tell me.
+3. Repeat with `reservations`, `payments`, `units` and `settings` in place of `clients`. All of them **must be `[]`** too.
 
 ## Phone reminders
 - [ ] iPhone: subscribed with **Remove Alerts OFF**; a booking for tomorrow shows an alert at 9:00 today

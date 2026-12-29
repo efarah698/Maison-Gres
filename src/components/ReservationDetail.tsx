@@ -5,6 +5,7 @@ import { can, type ReservationFull } from '../lib/types'
 import { buildICS, download, errMsg, fmtDate, fmtDateLong, money, nights, today, waLink } from '../lib/util'
 import { Field, Modal, PayBadge, StatusBadge } from './ui'
 import StayPanel from './StayPanel'
+import { BreakfastBadge, StaffNote } from './StayInfo'
 
 interface Props { r: ReservationFull; onClose(): void; onEdit(): void; onChanged(): void }
 
@@ -41,7 +42,7 @@ export default function ReservationDetail({ r, onClose, onEdit, onChanged }: Pro
   return (
     <Modal title={c?.full_name || 'Reservation'} onClose={onClose}>
       <div className="space-y-5">
-        <div className="flex flex-wrap gap-2 items-center"><StatusBadge s={r.status} /><PayBadge s={r.pay_status} /><span className="text-sm text-stone-700/70">{unit?.name}</span></div>
+        <div className="flex flex-wrap gap-2 items-center"><StatusBadge s={r.status} /><PayBadge s={r.pay_status} /><BreakfastBadge yes={r.breakfast} /><span className="text-sm text-stone-700/70">{unit?.name}</span></div>
 
         <StayPanel r={r} />
 
@@ -63,7 +64,8 @@ export default function ReservationDetail({ r, onClose, onEdit, onChanged }: Pro
           <div className="card p-3"><dt className="label">Paid</dt><dd className="font-medium tabular-nums text-emerald-700">{money(r.paid, cur)}</dd></div>
           <div className="card p-3"><dt className="label">Balance</dt><dd className={`font-medium tabular-nums ${r.balance > 0 ? 'text-red-700' : ''}`}>{money(r.balance, cur)}</dd></div>
         </dl>
-        {(r.notes || c?.notes) && <p className="text-sm bg-sand-100 rounded-xl p-3">{r.notes}{r.notes && c?.notes ? ' · ' : ''}{c?.notes}</p>}
+        <StaffNote text={r.staff_note} />
+        {(r.notes || c?.notes) && <p className="text-sm bg-sand-100 rounded-xl p-3"><b>Private:</b> {r.notes}{r.notes && c?.notes ? ' · ' : ''}{c?.notes}</p>}
 
         <div>
           <h3 className="text-lg font-semibold mb-2">Payments</h3>

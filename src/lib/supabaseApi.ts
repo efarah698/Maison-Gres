@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Api } from './api'
-import type { Client, Payment, ReservationFull, Unit } from './types'
+import type { Availability, Client, Payment, ReservationFull, Unit } from './types'
 import { DEFAULT_EXTRA_BED_RATE, enrich } from './util'
 import { DEFAULT_TEMPLATES } from './messaging'
 
@@ -28,25 +28,32 @@ export function supabaseApi(url: string, anonKey: string): Api {
 
     async getSettings() {
       // select('*') + defaults keeps the app working even before migration 0005 is run
-      const s = ok(await sb.from('settings').select('*').eq('id', 1).single())
+      // Viewers can't read this table (it holds a price), so they get no row and ask for the resort name only
+      const s = ok(await sb.from('settings').select('*').eq('id', 1).maybeSingle())
+        ?? { resort_name: ok(await sb.rpc('get_resort_name')) ?? 'Maison Gres', currency: 'USD' }
       return { country_code: '961', welcome_template: DEFAULT_TEMPLATES.welcome, goodbye_template: DEFAULT_TEMPLATES.goodbye, ...s, extra_bed_rate: Number(s.extra_bed_rate ?? DEFAULT_EXTRA_BED_RATE) }
     },
     async saveSettings({ resort_name, currency, country_code, welcome_template, goodbye_template, extra_bed_rate }) {
       ok(await sb.from('settings').update({ resort_name, currency, country_code, welcome_template, goodbye_template, extra_bed_rate }).eq('id', 1))
     },
-    async listUnits() { return ok(await sb.from('units').select('*').order('id')).map((u: Unit) => ({ ...u, nightly_rate: Number(u.nightly_rate) })) },
+    async listUnits() {
+      let rows = ok(await sb.from('units').select('*').order('id'))
+      if (!rows.length) rows = ok(await sb.rpc('get_units_basic')) // Viewer: same units, without the rates
+      return rows.map((u: Unit) => ({ ...u, nightly_rate: Number(u.nightly_rate ?? 0) }))
+    },
     async saveUnit(u) { ok(await sb.from('units').upsert(u)) },
     async setUnitRate(unitId, rate) { ok(await sb.rpc('set_unit_rate', { p_unit: unitId, p_rate: rate })) },
 
     async availability(from, to) {
-      return ok(await sb.rpc('get_availability', { p_from: from, p_to: to }))
+      const rows = ok(await sb.rpc('get_availability', { p_from: from, p_to: to })) as Availability[]
+      return rows.map(r => ({ ...r, guests: r.guests ?? 1, breakfast: r.breakfast ?? false, staff_note: r.staff_note ?? '' }))
     },
     async listReservations(from, to) {
       let q = sb.from('reservations').select('*, client:clients(*), payments(*)').order('check_in')
       if (from) q = q.gte('check_out', from)
       if (to) q = q.lte('check_in', to)
       const rows = ok(await q) as (ReservationFull & { client: Client; payments: Payment[] })[]
-      return rows.map(({ client, payments, ...r }) => enrich({ ...r, extra_beds: r.extra_beds ?? 0, rate_override: r.rate_override == null ? null : Number(r.rate_override) }, client, (payments || []).map((p: Payment) => ({ ...p, amount: Number(p.amount) }))))
+      return rows.map(({ client, payments, ...r }) => enrich({ ...r, extra_beds: r.extra_beds ?? 0, breakfast: r.breakfast ?? false, staff_note: r.staff_note ?? '', rate_override: r.rate_override == null ? null : Number(r.rate_override) }, client, (payments || []).map((p: Payment) => ({ ...p, amount: Number(p.amount) }))))
     },
     async saveReservation(r) {
       const { id, ...rest } = r

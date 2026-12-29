@@ -33,7 +33,7 @@ const ROLE_HELP: Record<Role, string> = {
   admin: 'Everything, including users, units and settings.',
   manager: 'Bookings, clients, payments and reports.',
   auditor: 'Read-only: all data, financials and the audit log.',
-  viewer: 'Availability calendar only. No names, no money.',
+  viewer: 'Occupied units, number of guests, breakfast and staff notes. No names, no money.',
 }
 
 function Users() {

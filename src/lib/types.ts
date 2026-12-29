@@ -7,14 +7,19 @@ export interface Client { id: string; full_name: string; phone: string; email: s
 export interface Payment { id: string; reservation_id: string; amount: number; method: string; paid_at: string; note: string }
 export interface Reservation {
   id: string; unit_id: number; client_id: string; check_in: string; check_out: string
-  guests: number; extra_beds: number; rate_override?: number | null; total_amount: number; status: ResStatus; notes: string; created_at?: string
+  guests: number; extra_beds: number; rate_override?: number | null; total_amount: number; status: ResStatus; created_at?: string
+  /** Private: Admin, Manager and Auditor only. */
+  notes: string
+  breakfast: boolean
+  /** Shown to every role, Viewers included. */
+  staff_note: string
   checked_in_at?: string | null; checked_out_at?: string | null
 }
 export interface ReservationFull extends Reservation {
   client: Client | null; payments: Payment[]; paid: number; balance: number; pay_status: PayStatus
 }
-/** What a Viewer is allowed to see: dates only, no client or money. */
-export interface Availability { id: string; unit_id: number; check_in: string; check_out: string; status: ResStatus }
+/** What a Viewer is allowed to see: dates, guest count, breakfast and staff note. No client, no money. */
+export interface Availability { id: string; unit_id: number; check_in: string; check_out: string; status: ResStatus; guests: number; breakfast: boolean; staff_note: string }
 export interface Profile { id: string; email: string; full_name: string; role: Role; active: boolean; created_at: string }
 export interface AuditEntry {
   id: number; actor_email: string | null; action: string; table_name: string; record_id: string

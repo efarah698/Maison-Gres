@@ -19,7 +19,7 @@ export interface Api {
   /** Change only the nightly rate of one unit. Admin and Manager. */
   setUnitRate(unitId: number, rate: number): Promise<void>
 
-  /** Dates only. Available to every role, including Viewer. */
+  /** Dates, guest count, breakfast and staff note. Available to every role, including Viewer. */
   availability(from: string, to: string): Promise<Availability[]>
   /** Full bookings with client and payments. Admin, Manager, Auditor only. */
   listReservations(from?: string, to?: string): Promise<ReservationFull[]>

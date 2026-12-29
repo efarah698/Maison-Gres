@@ -14,6 +14,7 @@ const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)]
 const UNIT_NAMES = ['Olive', 'Cedar', 'Fig', 'Jasmine', 'Laurel', 'Myrtle', 'Pine', 'Sage', 'Thyme']
 const NAMES = ['Rami Haddad', 'Nour Khalil', 'Sarah Mitchell', 'Karim Aoun', 'Lina Saad', 'Jad Nassar', 'Maya Fares',
   'Omar Zein', 'Claire Dubois', 'Elie Matar', 'Rita Gemayel', 'Tom Becker', 'Yasmine Chahine', 'Hadi Salameh', 'Ana Costa']
+const STAFF_NOTES = ['Late arrival, around 11 PM.', undefined, 'Baby cot needed.', undefined, 'Nut allergy at breakfast.', undefined, undefined]
 
 function seedData() {
   const units: Unit[] = UNIT_NAMES.map((n, i) => ({
@@ -39,7 +40,7 @@ function seedData() {
       const total = n * (u.nightly_rate + beds * DEFAULT_EXTRA_BED_RATE)
       const status = rnd() < 0.07 ? 'tentative' : 'confirmed'
       const r: Reservation = { id: uid(), unit_id: u.id, client_id: c.id, check_in: d, check_out: co, guests: 1 + Math.floor(rnd() * u.capacity) + beds, extra_beds: beds,
-        total_amount: total, status, notes: '', created_at: new Date().toISOString(),
+        total_amount: total, status, notes: '', breakfast: reservations.length % 5 < 3, staff_note: STAFF_NOTES[reservations.length % 7] ?? '', created_at: new Date().toISOString(),
         checked_in_at: d < t ? new Date(parseISO(d).getTime() + 15 * 3600000).toISOString() : null,
         checked_out_at: co < t ? new Date(parseISO(co).getTime() + 11 * 3600000).toISOString() : null }
       reservations.push(r)
@@ -85,9 +86,9 @@ export function demoApi(): DemoApi {
     async signOut() { signedIn = false; listeners.forEach(f => f()) },
     async changePassword() { await delay(0) },
 
-    async getSettings() { return delay(settings) },
+    async getSettings() { return delay(role === 'viewer' ? { ...settings, extra_bed_rate: 0 } : settings) },
     async saveSettings(s) { need('admin'); log('update', 'settings', '1', settings, s); settings = { ...s } },
-    async listUnits() { return delay(db.units) },
+    async listUnits() { return delay(role === 'viewer' ? db.units.map(u => ({ ...u, nightly_rate: 0 })) : db.units) },
     async saveUnit(u) {
       need('admin'); const i = db.units.findIndex(x => x.id === u.id)
       log(i >= 0 ? 'update' : 'insert', 'units', String(u.id), i >= 0 ? db.units[i] : null, u)
@@ -102,7 +103,7 @@ export function demoApi(): DemoApi {
 
     async availability(from, to) {
       return delay(db.reservations.filter(r => r.status !== 'cancelled' && r.check_out >= from && r.check_in <= to)
-        .map(({ id, unit_id, check_in, check_out, status }) => ({ id, unit_id, check_in, check_out, status })))
+        .map(({ id, unit_id, check_in, check_out, status, guests, breakfast, staff_note }) => ({ id, unit_id, check_in, check_out, status, guests, breakfast, staff_note })))
     },
     async listReservations(from, to) {
       need('admin', 'manager', 'auditor')

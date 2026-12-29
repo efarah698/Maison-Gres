@@ -11,13 +11,15 @@ Reservation manager for a 9-unit resort: availability calendars, clients, paymen
 | | IT Admin | Manager | Auditor | Viewer |
 |---|:-:|:-:|:-:|:-:|
 | Availability calendar | ✓ | ✓ | ✓ | ✓ (no names) |
+| Number of guests, breakfast, staff note | ✓ | ✓ | read | read |
+| Prices (nightly and extra-bed rates) | ✓ | ✓ | read | ✗ |
 | Client names, phones, payments | ✓ | ✓ | read | ✗ |
 | Create / edit / cancel bookings, record payments | ✓ | ✓ | ✗ | ✗ |
 | Reports + CSV export | ✓ | ✓ | ✓ | ✗ |
 | Audit log | ✓ | ✗ | ✓ | ✗ |
 | Users, units, settings, backup | ✓ | ✗ | ✗ | ✗ |
 
-Enforced by Postgres RLS policies in `supabase/migrations/0002_security.sql`. The UI only mirrors them.
+Enforced by Postgres RLS policies in `supabase/migrations/0002_security.sql` and `0009_viewer_stay_info.sql`. Viewers can't read the units, settings, reservations, clients or payments tables; they get price-free data from `get_availability()`, `get_units_basic()` and `get_resort_name()`. The UI only mirrors them.
 
 ## How things work
 
