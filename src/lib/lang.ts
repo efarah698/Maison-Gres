@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from 'react'
 import type { Team } from './types'
 
-/** Language of the staff page. Chosen on each phone, Arabic first. */
+/** Language of the staff page. Chosen on each phone, English first. */
 export type Lang = 'ar' | 'en'
 const KEY = 'mg-staff-lang'
 const subs = new Set<() => void>()
-const read = (): Lang => { try { return localStorage.getItem(KEY) === 'en' ? 'en' : 'ar' } catch { return 'ar' } }
+const read = (): Lang => { try { return localStorage.getItem(KEY) === 'ar' ? 'ar' : 'en' } catch { return 'en' } }
 let current = read()
 export const setLang = (l: Lang) => { current = l; try { localStorage.setItem(KEY, l) } catch { /* private mode */ } subs.forEach(f => f()) }
 export const useLang = () => [useSyncExternalStore(cb => { subs.add(cb); return () => { subs.delete(cb) } }, () => current), setLang] as const
