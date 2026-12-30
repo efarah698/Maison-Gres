@@ -45,7 +45,7 @@ create table if not exists public.task_templates (
   weekday int not null default 1 check (weekday between 0 and 6),      -- weekly only. 0 = Sunday
   months int[] check (months <@ array[1,2,3,4,5,6,7,8,9,10,11,12]),    -- null = all year
   photo_required boolean not null default false,
-  asks_level boolean not null default false,                            -- asks for a 0-100% reading (mezout)
+  asks_level boolean not null default false,                            -- asks for a 0-100% reading (mezout, water)
   sort int not null default 100,
   active boolean not null default true,
   starts_on date not null default public.resort_day(now())
@@ -282,9 +282,10 @@ select * from (values
   ('housekeeping', 'Firewood for the fireplace', 'حطب للشمينيه', 'arrival', 1, array[11,12,1,2,3], false, false, 70),
   ('housekeeping', 'Firewood refilled', 'تعبئة الحطب', 'stay', 1, array[11,12,1,2,3], false, false, 80),
   ('maintenance', 'Mezout level (photo of the gauge)', 'مستوى المازوت (صورة العدّاد)', 'weekly', 1, null, true, true, 10),
-  ('maintenance', 'Pool check', 'فحص المسبح', 'daily', 1, array[5,6,7,8,9,10], true, false, 20),
-  ('maintenance', 'Pool check (winter)', 'فحص المسبح (شتاء)', 'weekly', 1, array[11,12,1,2,3,4], true, false, 30),
-  ('maintenance', 'Garden watered', 'سقاية الجنينة', 'daily', 1, array[6,7,8,9], false, false, 40),
+  ('maintenance', 'Water tank level (photo)', 'مستوى خزان المياه (صورة)', 'weekly', 1, null, true, true, 15),
+  ('maintenance', 'Pools check', 'فحص المسابح', 'daily', 1, array[5,6,7,8,9,10], true, false, 20),
+  ('maintenance', 'Pools check (winter)', 'فحص المسابح (شتاء)', 'weekly', 1, array[11,12,1,2,3,4], true, false, 30),
+  ('maintenance', 'Gardens watered', 'سقاية الجناين', 'daily', 1, array[6,7,8,9], false, false, 40),
   ('reception', 'Keys and welcome ready for today''s arrivals', 'تجهيز المفاتيح والاستقبال لوصول اليوم', 'daily', 1, null, false, false, 10),
   ('reception', 'Keys collected from departures', 'استلام المفاتيح من المغادرين', 'daily', 1, null, false, false, 20),
   ('kitchen', 'Breakfast served', 'تقديم الفطور', 'daily', 1, null, false, false, 10),

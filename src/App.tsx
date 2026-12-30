@@ -24,7 +24,7 @@ function Routed() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route index element={can(me.role, 'tasks') ? <MyTasks /> : <Dashboard />} />
+        <Route index element={can(me.role, 'tasks') ? <MyTasks key={me.id} /> : <Dashboard />} />
         <Route path="unit/:id" element={can(me.role, 'tasks') ? <Navigate to="/" replace /> : <UnitPage />} />
         <Route path="staff" element={<Guard perm="monitor"><StaffMonitor /></Guard>} />
         <Route path="clients" element={<Guard perm="clients"><Clients /></Guard>} />

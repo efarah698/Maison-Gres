@@ -4,7 +4,7 @@ import type { AuditEntry, Client, Me, Payment, Profile, Reservation, Role, Setti
 import { parseISO, addDays, enrich, nights, overlaps, resortDay, resortToday, today, DEFAULT_EXTRA_BED_RATE } from './util'
 
 /** In-memory sample data so the app can be explored without a backend. Nothing is saved. */
-export interface DemoApi extends Api { setRole(r: Role): void }
+export interface DemoApi extends Api { users(): { id: string; label: string }[]; setUser(id: string): void }
 
 const uid = () => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6)
 let seed = 7
@@ -58,8 +58,11 @@ function seedData() {
     { id: 'u-admin', email: 'elias@maison-gres.test', full_name: 'Elias (IT Admin)', role: 'admin', active: true, created_at: new Date().toISOString() },
     { id: 'u-manager', email: 'manager@maison-gres.test', full_name: 'Front desk manager', role: 'manager', active: true, created_at: new Date().toISOString() },
     { id: 'u-auditor', email: 'accountant@maison-gres.test', full_name: 'Accountant', role: 'auditor', active: true, created_at: new Date().toISOString() },
-    { id: 'u-viewer', email: 'housekeeping@maison-gres.test', full_name: 'Housekeeping', role: 'viewer', active: true, created_at: new Date().toISOString() },
-    { id: 'u-staff', email: 'rana@maison-gres.test', full_name: 'Rana', role: 'staff', active: true, created_at: new Date().toISOString(), teams: ['housekeeping', 'maintenance'], shared_login: false },
+    { id: 'u-viewer', email: 'viewer@maison-gres.test', full_name: 'Viewer', role: 'viewer', active: true, created_at: new Date().toISOString() },
+    { id: 'u-cleaning', email: 'rana@maison-gres.test', full_name: 'Rana', role: 'staff', active: true, created_at: new Date().toISOString(), teams: ['housekeeping'], shared_login: false },
+    { id: 'u-kitchen', email: 'sami@maison-gres.test', full_name: 'Sami', role: 'staff', active: true, created_at: new Date().toISOString(), teams: ['kitchen'], shared_login: false },
+    { id: 'u-maintenance', email: 'georges@maison-gres.test', full_name: 'Georges', role: 'staff', active: true, created_at: new Date().toISOString(), teams: ['maintenance'], shared_login: false },
+    { id: 'u-reception', email: 'maya@maison-gres.test', full_name: 'Maya', role: 'staff', active: true, created_at: new Date().toISOString(), teams: ['reception'], shared_login: false },
   ]
   return { units, clients, reservations, payments, profiles }
 }
@@ -69,9 +72,10 @@ export function demoApi(): DemoApi {
   let settings: Settings = { resort_name: 'Maison Gres', currency: 'USD', country_code: '961', welcome_template: DEFAULT_TEMPLATES.welcome, goodbye_template: DEFAULT_TEMPLATES.goodbye, extra_bed_rate: DEFAULT_EXTRA_BED_RATE }
   const audit: AuditEntry[] = []
   let role: Role = 'admin'
+  let userId = 'u-admin'
   let signedIn = true
   const listeners = new Set<() => void>()
-  const me = (): Me => { const p = db.profiles.find(p => p.role === role)!; return { id: p.id, email: p.email, full_name: p.full_name, role, teams: p.teams ?? [], shared_login: p.shared_login ?? false } }
+  const me = (): Me => { const p = db.profiles.find(p => p.id === userId)!; return { id: p.id, email: p.email, full_name: p.full_name, role, teams: p.teams ?? [], shared_login: p.shared_login ?? false } }
   const delay = <T,>(v: T) => new Promise<T>(r => setTimeout(() => r(structuredClone(v)), 120))
   const log = (action: string, table: string, id: string, before: unknown, after: unknown) =>
     audit.unshift({ id: audit.length + 1, actor_email: me().email, action, table_name: table, record_id: String(id),
@@ -81,7 +85,8 @@ export function demoApi(): DemoApi {
 
   return {
     mode: 'demo',
-    setRole(r) { role = r; listeners.forEach(f => f()) },
+    users: () => [['u-admin', 'IT Admin'], ['u-manager', 'Manager'], ['u-auditor', 'Auditor'], ['u-viewer', 'Viewer'], ['u-cleaning', 'Cleaning team'], ['u-kitchen', 'Kitchen team'], ['u-maintenance', 'Maintenance team'], ['u-reception', 'Reception']].map(([id, label]) => ({ id, label })),
+    setUser(id) { const p = db.profiles.find(x => x.id === id)!; userId = id; role = p.role; listeners.forEach(f => f()) },
     async getMe() { return signedIn ? me() : null },
     onAuthChange(cb) { listeners.add(cb); return () => listeners.delete(cb) },
     async signIn() { signedIn = true; listeners.forEach(f => f()) },
@@ -219,15 +224,17 @@ function demoTasks(reservations: Reservation[], units: Unit[]) {
     T('housekeeping', 'Firewood for the fireplace', 'حطب للشمينيه', 'arrival', 70, { months: winter }),
     T('housekeeping', 'Firewood refilled', 'تعبئة الحطب', 'stay', 80, { months: winter }),
     T('maintenance', 'Mezout level (photo of the gauge)', 'مستوى المازوت (صورة العدّاد)', 'weekly', 10, { photo_required: true, asks_level: true }),
-    T('maintenance', 'Pool check', 'فحص المسبح', 'daily', 20, { months: [5, 6, 7, 8, 9, 10], photo_required: true }),
-    T('maintenance', 'Pool check (winter)', 'فحص المسبح (شتاء)', 'weekly', 30, { months: [11, 12, 1, 2, 3, 4], photo_required: true }),
-    T('maintenance', 'Garden watered', 'سقاية الجنينة', 'daily', 40, { months: [6, 7, 8, 9] }),
+    T('maintenance', 'Water tank level (photo)', 'مستوى خزان المياه (صورة)', 'weekly', 15, { photo_required: true, asks_level: true }),
+    T('maintenance', 'Pools check', 'فحص المسابح', 'daily', 20, { months: [5, 6, 7, 8, 9, 10], photo_required: true }),
+    T('maintenance', 'Pools check (winter)', 'فحص المسابح (شتاء)', 'weekly', 30, { months: [11, 12, 1, 2, 3, 4], photo_required: true }),
+    T('maintenance', 'Gardens watered', 'سقاية الجناين', 'daily', 40, { months: [6, 7, 8, 9] }),
     T('reception', "Keys and welcome ready for today's arrivals", 'تجهيز المفاتيح والاستقبال لوصول اليوم', 'daily', 10),
     T('reception', 'Keys collected from departures', 'استلام المفاتيح من المغادرين', 'daily', 20),
     T('kitchen', 'Breakfast served', 'تقديم الفطور', 'daily', 10),
     T('kitchen', 'Fridges checked', 'فحص البرادات', 'daily', 20),
     T('kitchen', 'Kitchen cleaned at closing (photo)', 'تنظيف المطبخ عند الإقفال (صورة)', 'daily', 30, { photo_required: true }),
-  ].map((t, i) => ({ ...t, id: i + 1 }))
+    // Weekly tasks fall on today's weekday, so the demo's maintenance page is never empty
+  ].map((t, i) => ({ ...t, id: i + 1, weekday: parseISO(resortToday()).getDay() }))
   const checks = new Map<string, Check>()
   const key = (t: Pick<Task, 'template_id' | 'unit_id' | 'due'>) => `${t.template_id}|${t.unit_id}|${t.due}`
 
@@ -254,16 +261,16 @@ function demoTasks(reservations: Reservation[], units: Unit[]) {
     checks.set(key(t), { ...c, note: c.note || old?.note || '', level: c.level ?? old?.level ?? null, photo_path: c.photo_path ?? old?.photo_path ?? null })
   }
 
-  const WHO = { housekeeping: 'Rana', maintenance: 'Georges', reception: 'Maya', kitchen: 'Chef Sami' }
+  const WHO = { housekeeping: 'Rana', maintenance: 'Georges', reception: 'Maya', kitchen: 'Sami' }
   const now = resortToday()
   let n = 0
   for (const t of list(addDays(now, -30), now)) {
     n = (n * 31 + 17) % 101
-    if (t.due === now ? n > 40 : n > 92) continue
+    if (t.due === now ? n > 40 || t.team === 'maintenance' : n > 92 && !t.asks_level) continue
     const at = t.due === now ? Date.now() - 20 * 60000 : parseISO(t.due).getTime() + (10 + n % 7) * 3600000
-    const problem = n === 40 || (t.due === now && n > 34 && !t.photo_required)
+    const problem = (n === 40 && !t.asks_level) || (t.due === now && n > 34 && !t.photo_required)
     const weeks = Math.round((parseISO(now).getTime() - parseISO(t.due).getTime()) / (7 * 86400000))
-    check(t, { status: problem ? 'problem' : 'done', note: problem ? 'Water leak under the sink.' : '', level: t.asks_level ? 35 + weeks * 15 : null, photo_path: null, done_by_name: WHO[t.team], done_at: new Date(at).toISOString() })
+    check(t, { status: problem ? 'problem' : 'done', note: problem ? 'Water leak under the sink.' : '', level: t.asks_level ? (t.title.startsWith('Mezout') ? 35 + weeks * 15 : 80 - weeks * 5) : null, photo_path: null, done_by_name: WHO[t.team], done_at: new Date(at).toISOString() })
   }
   return { templates, list, check, uncheck: (t: Task) => { checks.delete(key(t)) } }
 }

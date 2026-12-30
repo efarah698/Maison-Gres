@@ -16,7 +16,7 @@ const en = {
   takePhoto: 'Take a photo', retake: 'Take it again', addPhoto: 'Add a photo (optional)', level: 'Level, 0 to 100%', note: 'Note (optional)', whatsWrong: 'What is the problem?',
   yourName: 'Your name', send: 'Send', sending: 'Sending…', cancel: 'Cancel', saved: 'Saved', empty: 'Nothing to do right now.', noTeam: 'You are not in a team yet. Ask the manager.',
   finished: 'Finished', today: 'Guests today', arriving: 'Arriving', leaving: 'Leaving', staying: 'Staying', guests: (n: number) => `${n} guest${n === 1 ? '' : 's'}`,
-  breakfast: 'Breakfast', needPhoto: 'Take the photo first.', needLevel: 'Write the level, from 0 to 100.', needNote: 'Describe the problem.', needName: 'Write your name first.', badPhoto: 'This photo could not be read. Take it again.',
+  breakfast: 'Breakfast', noBreakfast: 'No breakfast', thisMorning: 'Breakfast this morning', tomorrow: 'Breakfast tomorrow', fed: (g: number, u: number) => g === 0 ? 'none' : `${g} guest${g === 1 ? '' : 's'}, ${u} unit${u === 1 ? '' : 's'}`, needPhoto: 'Take the photo first.', needLevel: 'Write the level, from 0 to 100.', needNote: 'Describe the problem.', needName: 'Write your name first.', badPhoto: 'This photo could not be read. Take it again.',
 }
 const ar: typeof en = {
   tasks: 'المهام', account: 'الحساب', hello: 'مرحبا', left: n => n === 0 ? 'خلصت كل مهام اليوم' : `باقي ${n}`,
@@ -24,7 +24,7 @@ const ar: typeof en = {
   takePhoto: 'التقاط صورة', retake: 'إعادة التصوير', addPhoto: 'إضافة صورة (اختياري)', level: 'المستوى من 0 إلى 100%', note: 'ملاحظة (اختياري)', whatsWrong: 'ما هي المشكلة؟',
   yourName: 'اسمك', send: 'إرسال', sending: 'جاري الإرسال…', cancel: 'إلغاء', saved: 'تمّ الحفظ', empty: 'لا مهام الآن.', noTeam: 'لم تتم إضافتك إلى فريق بعد. اسأل المدير.',
   finished: 'المنجزة', today: 'ضيوف اليوم', arriving: 'وصول', leaving: 'مغادرة', staying: 'مقيمون', guests: n => n === 1 ? 'ضيف واحد' : n === 2 ? 'ضيفان' : n <= 10 ? `${n} ضيوف` : `${n} ضيفاً`,
-  breakfast: 'فطور', needPhoto: 'التقط الصورة أولاً.', needLevel: 'اكتب المستوى من 0 إلى 100.', needNote: 'اكتب ما هي المشكلة.', needName: 'اكتب اسمك أولاً.', badPhoto: 'تعذّرت قراءة الصورة. أعد التصوير.',
+  breakfast: 'فطور', noBreakfast: 'بدون فطور', thisMorning: 'فطور هذا الصباح', tomorrow: 'فطور الغد', fed: (g, u) => g === 0 ? 'لا يوجد' : `الضيوف: ${g}، الوحدات: ${u}`, needPhoto: 'التقط الصورة أولاً.', needLevel: 'اكتب المستوى من 0 إلى 100.', needNote: 'اكتب ما هي المشكلة.', needName: 'اكتب اسمك أولاً.', badPhoto: 'تعذّرت قراءة الصورة. أعد التصوير.',
 }
 export const L = { en, ar }
 export const TEAM_NAME: Record<Lang, Record<Team, string>> = {

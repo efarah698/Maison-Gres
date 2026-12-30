@@ -3,8 +3,8 @@ import { api } from '../lib/api'
 import type { DemoApi } from '../lib/demoApi'
 import { useApp } from '../lib/app'
 import InstallHint from './InstallHint'
-import { L, useLang } from '../lib/lang'
-import { can, ROLE_LABEL, type Role } from '../lib/types'
+import { L, TEAM_NAME, useLang } from '../lib/lang'
+import { can, ROLE_LABEL } from '../lib/types'
 
 const Icon = ({ d }: { d: string }) => (
   <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
@@ -37,10 +37,10 @@ export default function Layout() {
       {api.mode === 'demo' && (
         <div className="no-print bg-clay-600 text-white text-xs px-4 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
           <span><b>Demo mode</b>: sample data, nothing is saved. View as:</span>
-          <div className="flex gap-1">
-            {(['admin', 'manager', 'auditor', 'viewer', 'staff'] as Role[]).map(r => (
-              <button key={r} onClick={() => (api as DemoApi).setRole(r)}
-                className={`rounded-full px-2.5 py-0.5 ${role === r ? 'bg-white text-clay-700 font-semibold' : 'bg-white/15 hover:bg-white/25'}`}>{ROLE_LABEL[r]}</button>
+          <div className="flex flex-wrap justify-center gap-1">
+            {(api as DemoApi).users().map(u => (
+              <button key={u.id} onClick={() => (api as DemoApi).setUser(u.id)}
+                className={`rounded-full px-2.5 py-0.5 ${me?.id === u.id ? 'bg-white text-clay-700 font-semibold' : 'bg-white/15 hover:bg-white/25'}`}>{u.label}</button>
             ))}
           </div>
         </div>
@@ -56,7 +56,7 @@ export default function Layout() {
                 className={({ isActive }) => `px-3 py-1.5 rounded-lg text-sm ${isActive ? 'bg-sand-100 text-stone-900' : 'hover:bg-white/10'}`}>{i.label}</NavLink>
             ))}
           </nav>
-          <span className="text-xs bg-white/10 rounded-full px-2.5 py-1 whitespace-nowrap">{role && ROLE_LABEL[role]}</span>
+          <span className="text-xs bg-white/10 rounded-full px-2.5 py-1 whitespace-nowrap">{staff && me?.teams.length ? me.teams.map(t => TEAM_NAME[lang][t]).join(', ') : role && ROLE_LABEL[role]}</span>
         </div>
       </header>
       <InstallHint />

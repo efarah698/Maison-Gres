@@ -48,7 +48,9 @@ export default function StaffMonitor() {
   // Problems stay here until someone solves them, late work until it is done or closed. Missed: yesterday's, so it is seen once.
   const attention = all.filter(t => t.state === 'problem' || t.state === 'late' || (t.state === 'missed' && t.due === addDays(now, -1)))
   const week = all.filter(t => t.due > addDays(now, -8) && t.due < now)
-  const mezout = all.filter(t => t.level !== null)
+  // One tile per task that asks for a level (mezout, water tank), newest reading first
+  const levels = [...new Set(all.filter(t => t.asks_level || t.level !== null).map(t => t.template_id))].sort((a, b) => a - b)
+    .map(id => { const l = all.filter(t => t.template_id === id); return { id, title: l[0].title.replace(/\s*\(.*\)$/, ''), read: l.filter(t => t.level !== null) } })
 
   return (
     <div>
@@ -72,11 +74,11 @@ export default function StaffMonitor() {
           <button className="btn-ghost !px-3" aria-label="Next day" disabled={day >= now} onClick={() => setDay(addDays(day, 1))}>›</button>
           {day !== now && <button className="btn-ghost" onClick={() => setDay(now)}>Today</button>}
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-5">
           <Stat label="Done" value={`${done} / ${today.length}`} />
           <Stat label={day === now ? 'Not done yet' : 'Not done'} value={today.filter(t => ['todo', 'late', 'missed'].includes(t.state)).length} />
           <Stat label="Problems" value={today.filter(t => t.state === 'problem').length} />
-          <Stat label="Mezout" value={mezout[0] ? `${mezout[0].level}%` : '–'} hint={mezout[0] ? `${fmtDate(mezout[0].due)}${mezout[1] ? `, was ${mezout[1].level}% on ${fmtDate(mezout[1].due)}` : ''}` : 'No reading yet'} />
+          {levels.map(({ id, title, read: [a, b] }) => <Stat key={id} label={title} value={a ? `${a.level}%` : '–'} hint={a ? `${fmtDate(a.due)}${b ? `, was ${b.level}% on ${fmtDate(b.due)}` : ''}` : 'No reading yet'} />)}
         </div>
 
         <div className="grid md:grid-cols-2 gap-4 items-start mb-5">

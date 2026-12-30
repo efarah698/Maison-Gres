@@ -41,6 +41,32 @@ export default function MyTasks() {
   for (const t of todo) { const g = t.unit_id === null ? TEAM_NAME[lang][t.team] : t.unit_name || `Unit ${t.unit_id}`; groups.set(g, [...(groups.get(g) ?? []), t]) }
   const guests = stays.filter(r => r.status === 'confirmed' && r.check_in <= day && day <= r.check_out).sort((a, b) => a.unit_id - b.unit_id)
 
+  // Breakfast is for guests who slept here last night: departures count, today's arrivals don't
+  const kitchen = !!me?.teams.includes('kitchen')
+  const fed = guests.filter(r => r.breakfast && r.check_in < day)
+  const fedTomorrow = guests.filter(r => r.breakfast && r.check_out > day)
+  const guestList = guests.length > 0 && (
+        <section className="card p-4 mb-4">
+          <h2 className="text-xl font-semibold mb-1">{s.today}</h2>
+          {kitchen && (
+            <dl className="grid grid-cols-2 gap-2 my-2 text-sm">
+              {([[s.thisMorning, fed], [s.tomorrow, fedTomorrow]] as const).map(([l, r]) => (
+                <div key={l} className="bg-amber-100 text-amber-900 rounded-xl px-3 py-2"><dt className="text-xs">{l}</dt><dd className="font-semibold">{s.fed(r.reduce((n, x) => n + x.guests, 0), r.length)}</dd></div>
+              ))}
+            </dl>
+          )}
+          <ul className="divide-y divide-sand-200 text-sm">
+            {guests.map(r => (
+              <li key={r.id} className="py-2.5">
+                <div className="flex justify-between gap-3"><b>{units.find(u => u.id === r.unit_id)?.name || `Unit ${r.unit_id}`}</b>
+                  <span>{r.check_in === day ? s.arriving : r.check_out === day ? s.leaving : s.staying} · {s.guests(r.guests)}{r.breakfast ? ` · ${s.breakfast}` : kitchen ? ` · ${s.noBreakfast}` : ''}</span></div>
+                {r.staff_note && <p dir="auto" className="mt-1 text-stone-700/80 break-words">{r.staff_note}</p>}
+              </li>
+            ))}
+          </ul>
+        </section>
+  )
+
   return (
     <div dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang} className="max-w-xl mx-auto">
       <div className="flex items-start justify-between gap-3 mb-4">
@@ -52,6 +78,7 @@ export default function MyTasks() {
       </div>
 
       {me?.teams.length === 0 && <div className="card p-4 mb-4 text-sm">{s.noTeam}</div>}
+      {kitchen && guestList}
       {tasks && todo.length === 0 && me?.teams.length !== 0 && <div className="card mb-4"><Empty>{s.empty}</Empty></div>}
 
       {[...groups].map(([g, list]) => (
@@ -76,20 +103,7 @@ export default function MyTasks() {
         </section>
       ))}
 
-      {guests.length > 0 && (
-        <section className="card p-4 mb-4">
-          <h2 className="text-xl font-semibold mb-1">{s.today}</h2>
-          <ul className="divide-y divide-sand-200 text-sm">
-            {guests.map(r => (
-              <li key={r.id} className="py-2.5">
-                <div className="flex justify-between gap-3"><b>{units.find(u => u.id === r.unit_id)?.name || `Unit ${r.unit_id}`}</b>
-                  <span>{r.check_in === day ? s.arriving : r.check_out === day ? s.leaving : s.staying} · {s.guests(r.guests)}{r.breakfast && ` · ${s.breakfast}`}</span></div>
-                {r.staff_note && <p dir="auto" className="mt-1 text-stone-700/80 break-words">{r.staff_note}</p>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {!kitchen && guestList}
 
       {finished.length > 0 && (
         <details className="card p-4 mb-4 text-sm">
