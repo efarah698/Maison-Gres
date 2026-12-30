@@ -37,6 +37,14 @@ Create one test user per role (Admin → Users → Add user), then sign in as ea
 - [ ] Typing `#/clients` or `#/reports` → bounced to home
 - [ ] Their calendar feed shows "Unit X: Booked" without names
 
+## Staff
+- [ ] Sees only Tasks and Account; Arabic/English button works
+- [ ] Sees only the tasks of their own team(s), no names and no amounts
+- [ ] "Done" on a photo task without a photo → **must fail**
+- [ ] Report a problem → it appears under Staff → "Needs your attention" for the Admin and Manager
+- [ ] Tick a photo task from a real phone → the camera opens, and the Admin can open the photo
+- [ ] Typing `#/clients`, `#/reports` or `#/unit/1` → bounced to Tasks
+
 ## Security spot-check (do once, takes 2 min)
 This proves the protection is in the database, not just hidden buttons.
 1. Sign in as the **Viewer** in Chrome, press F12 → Console, and paste:

@@ -1,0 +1,33 @@
+import { useSyncExternalStore } from 'react'
+import type { Team } from './types'
+
+/** Language of the staff page. Chosen on each phone, Arabic first. */
+export type Lang = 'ar' | 'en'
+const KEY = 'mg-staff-lang'
+const subs = new Set<() => void>()
+const read = (): Lang => { try { return localStorage.getItem(KEY) === 'en' ? 'en' : 'ar' } catch { return 'ar' } }
+let current = read()
+export const setLang = (l: Lang) => { current = l; try { localStorage.setItem(KEY, l) } catch { /* private mode */ } subs.forEach(f => f()) }
+export const useLang = () => [useSyncExternalStore(cb => { subs.add(cb); return () => { subs.delete(cb) } }, () => current), setLang] as const
+
+const en = {
+  tasks: 'Tasks', account: 'Account', hello: 'Hello', left: (n: number) => n === 0 ? 'All done for today' : `${n} left`,
+  site: 'Resort', late: 'Late', since: 'since', photo: 'Photo needed', done: 'Done', problem: 'Problem', report: 'Report a problem', markDone: 'Mark as done',
+  takePhoto: 'Take a photo', retake: 'Take it again', addPhoto: 'Add a photo (optional)', level: 'Level, 0 to 100%', note: 'Note (optional)', whatsWrong: 'What is the problem?',
+  yourName: 'Your name', send: 'Send', sending: 'Sending…', cancel: 'Cancel', saved: 'Saved', empty: 'Nothing to do right now.', noTeam: 'You are not in a team yet. Ask the manager.',
+  finished: 'Finished', today: 'Guests today', arriving: 'Arriving', leaving: 'Leaving', staying: 'Staying', guests: (n: number) => `${n} guest${n === 1 ? '' : 's'}`,
+  breakfast: 'Breakfast', needPhoto: 'Take the photo first.', needLevel: 'Write the level, from 0 to 100.', needNote: 'Describe the problem.', needName: 'Write your name first.', badPhoto: 'This photo could not be read. Take it again.',
+}
+const ar: typeof en = {
+  tasks: 'المهام', account: 'الحساب', hello: 'مرحبا', left: n => n === 0 ? 'خلصت كل مهام اليوم' : `باقي ${n}`,
+  site: 'المنتجع', late: 'متأخرة', since: 'من', photo: 'مطلوب صورة', done: 'تمّ', problem: 'مشكلة', report: 'التبليغ عن مشكلة', markDone: 'تمّت المهمة',
+  takePhoto: 'التقاط صورة', retake: 'إعادة التصوير', addPhoto: 'إضافة صورة (اختياري)', level: 'المستوى من 0 إلى 100%', note: 'ملاحظة (اختياري)', whatsWrong: 'ما هي المشكلة؟',
+  yourName: 'اسمك', send: 'إرسال', sending: 'جاري الإرسال…', cancel: 'إلغاء', saved: 'تمّ الحفظ', empty: 'لا مهام الآن.', noTeam: 'لم تتم إضافتك إلى فريق بعد. اسأل المدير.',
+  finished: 'المنجزة', today: 'ضيوف اليوم', arriving: 'وصول', leaving: 'مغادرة', staying: 'مقيمون', guests: n => n === 1 ? 'ضيف واحد' : n === 2 ? 'ضيفان' : n <= 10 ? `${n} ضيوف` : `${n} ضيفاً`,
+  breakfast: 'فطور', needPhoto: 'التقط الصورة أولاً.', needLevel: 'اكتب المستوى من 0 إلى 100.', needNote: 'اكتب ما هي المشكلة.', needName: 'اكتب اسمك أولاً.', badPhoto: 'تعذّرت قراءة الصورة. أعد التصوير.',
+}
+export const L = { en, ar }
+export const TEAM_NAME: Record<Lang, Record<Team, string>> = {
+  en: { housekeeping: 'Cleaning', maintenance: 'Maintenance', reception: 'Reception', kitchen: 'Kitchen' },
+  ar: { housekeeping: 'التنظيف', maintenance: 'الصيانة', reception: 'الاستقبال', kitchen: 'المطبخ' },
+}

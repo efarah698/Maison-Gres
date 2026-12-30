@@ -1,4 +1,5 @@
-export type Role = 'admin' | 'manager' | 'auditor' | 'viewer'
+export type Role = 'admin' | 'manager' | 'auditor' | 'viewer' | 'staff'
+export type Team = 'housekeeping' | 'maintenance' | 'reception' | 'kitchen'
 export type ResStatus = 'tentative' | 'confirmed' | 'cancelled'
 export type PayStatus = 'paid' | 'partial' | 'unpaid'
 
@@ -20,23 +21,45 @@ export interface ReservationFull extends Reservation {
 }
 /** What a Viewer is allowed to see: dates, guest count, breakfast and staff note. No client, no money. */
 export interface Availability { id: string; unit_id: number; check_in: string; check_out: string; status: ResStatus; guests: number; breakfast: boolean; staff_note: string }
-export interface Profile { id: string; email: string; full_name: string; role: Role; active: boolean; created_at: string }
+export interface Profile { id: string; email: string; full_name: string; role: Role; active: boolean; created_at: string; teams?: Team[]; shared_login?: boolean }
 export interface AuditEntry {
   id: number; actor_email: string | null; action: string; table_name: string; record_id: string
   before: Record<string, unknown> | null; after: Record<string, unknown> | null; created_at: string
 }
 export interface Settings { resort_name: string; currency: string; country_code: string; welcome_template: string; goodbye_template: string; extra_bed_rate: number }
 export interface GuestMessage { reservation_id: string; kind: 'welcome' | 'goodbye' | 'other'; channel: 'whatsapp_link' | 'whatsapp_api'; to_phone: string; body: string; status: string }
-export interface Me { id: string; email: string; full_name: string; role: Role }
+export interface Me { id: string; email: string; full_name: string; role: Role; teams: Team[]; shared_login: boolean }
 
-export const ROLE_LABEL: Record<Role, string> = { admin: 'IT Admin', manager: 'Manager', auditor: 'Auditor', viewer: 'Viewer' }
+export const ROLE_LABEL: Record<Role, string> = { admin: 'IT Admin', manager: 'Manager', auditor: 'Auditor', viewer: 'Viewer', staff: 'Staff' }
 
-export type Perm = 'edit' | 'clients' | 'finance' | 'reports' | 'audit' | 'admin'
+export type Perm = 'edit' | 'clients' | 'finance' | 'reports' | 'audit' | 'admin' | 'monitor' | 'tasks'
 const PERMS: Record<Role, Perm[]> = {
-  admin: ['edit', 'clients', 'finance', 'reports', 'audit', 'admin'],
-  manager: ['edit', 'clients', 'finance', 'reports'],
-  auditor: ['clients', 'finance', 'reports', 'audit'],
+  admin: ['edit', 'clients', 'finance', 'reports', 'audit', 'admin', 'monitor'],
+  manager: ['edit', 'clients', 'finance', 'reports', 'monitor'],
+  auditor: ['clients', 'finance', 'reports', 'audit', 'monitor'],
   viewer: [],
+  staff: ['tasks'],
 }
 /** UI convenience only. The database (RLS) is what actually enforces these. */
 export const can = (role: Role | undefined, p: Perm) => !!role && PERMS[role].includes(p)
+
+export const TEAMS: Team[] = ['housekeeping', 'maintenance', 'reception', 'kitchen']
+export const TEAM_LABEL: Record<Team, string> = { housekeeping: 'Cleaning', maintenance: 'Maintenance', reception: 'Reception', kitchen: 'Kitchen' }
+export type Frequency = 'daily' | 'weekly' | 'checkout' | 'arrival' | 'stay'
+export interface TaskTemplate {
+  id: number; team: Team; title: string; title_ar: string; frequency: Frequency
+  /** Weekly only, 0 = Sunday. */
+  weekday: number
+  /** null = all year. */
+  months: number[] | null
+  photo_required: boolean; asks_level: boolean; sort: number; active: boolean
+}
+/** late = still possible to do. missed = closed without being done. */
+export type TaskState = 'todo' | 'late' | 'missed' | 'done' | 'done_late' | 'problem'
+export interface Task {
+  template_id: number; team: Team; title: string; title_ar: string; frequency: Frequency
+  unit_id: number | null; unit_name: string | null; due: string
+  photo_required: boolean; asks_level: boolean; sort: number
+  state: TaskState; note: string; level: number | null; photo_path: string | null; done_by_name: string | null; done_at: string | null
+}
+export interface TaskReport { status: 'done' | 'problem'; note: string; level: number | null; photo: Blob | null; name: string }

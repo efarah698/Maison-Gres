@@ -18,6 +18,10 @@ Reservation manager for a 9-unit resort: availability calendars, clients, paymen
 | Reports + CSV export | ✓ | ✓ | ✓ | ✗ |
 | Audit log | ✓ | ✗ | ✓ | ✗ |
 | Users, units, settings, backup | ✓ | ✗ | ✗ | ✗ |
+| Staff monitoring (tasks, photos) | ✓ | ✓ | read | ✗ |
+| Edit staff checklists | ✓ | ✓ | ✗ | ✗ |
+
+**Staff** (cleaning, maintenance, reception, kitchen) see only their own team's checklist, plus today's guest numbers, breakfast and staff notes. No names, no money, no calendar feed.
 
 Enforced by Postgres RLS policies in `supabase/migrations/0002_security.sql` and `0009_viewer_stay_info.sql`. Viewers can't read the units, settings, reservations, clients or payments tables; they get price-free data from `get_availability()`, `get_units_basic()` and `get_resort_name()`. The UI only mirrors them.
 
@@ -26,6 +30,7 @@ Enforced by Postgres RLS policies in `supabase/migrations/0002_security.sql` and
 - **No double bookings:** a Postgres exclusion constraint on `(unit_id, daterange(check_in, check_out))` ignores cancelled bookings. Check-out day is free for the next arrival.
 - **Payment status** is derived from payments: unpaid / partial / paid. Negative payments are refunds.
 - **Audit log** is written by database triggers and is append-only (updates and deletes are blocked even for direct SQL).
+- **Staff tasks** (`0010_staff_tasks.sql`): the tasks of a day are worked out from `task_templates` and the bookings; `task_checks` stores what was done. No background job. Staff go through `get_tasks()` and `complete_task()` only. Photos are in the private `task-photos` bucket for 90 days and are not part of the database backup.
 - **Calendar feed:** `supabase/functions/ical` serves a per-user secret `.ics` link. All-day events with a 09:00 alert the day before check-in.
 - **User management:** `supabase/functions/admin-users` (IT Admin only) creates users with a temporary password and resets passwords. Open sign-up is disabled.
 

@@ -1,8 +1,8 @@
-import type { GuestMessage, AuditEntry, Availability, Client, Me, Payment, Profile, Reservation, ReservationFull, Role, Settings, Unit } from './types'
+import type { GuestMessage, AuditEntry, Availability, Client, Me, Payment, Profile, Reservation, ReservationFull, Role, Settings, Task, TaskReport, TaskTemplate, Team, Unit } from './types'
 import { supabaseApi } from './supabaseApi'
 import { demoApi } from './demoApi'
 
-export interface NewUser { email: string; password: string; full_name: string; role: Role }
+export interface NewUser { email: string; password: string; full_name: string; role: Role; teams: Team[]; shared_login: boolean }
 
 export interface Api {
   mode: 'demo' | 'live'
@@ -35,11 +35,23 @@ export interface Api {
   deletePayment(id: string): Promise<void>
 
   listProfiles(): Promise<Profile[]>
-  updateProfile(id: string, patch: Partial<Pick<Profile, 'role' | 'active' | 'full_name'>>): Promise<void>
+  updateProfile(id: string, patch: Partial<Pick<Profile, 'role' | 'active' | 'full_name' | 'teams' | 'shared_login'>>): Promise<void>
   createUser(u: NewUser): Promise<void>
   resetPassword(userId: string, password: string): Promise<void>
   listAudit(limit?: number): Promise<AuditEntry[]>
   exportAll(): Promise<Record<string, unknown>>
+
+  /** What had to be done and what was done. Staff get their own teams, last 7 days only. */
+  listTasks(from: string, to: string): Promise<Task[]>
+  completeTask(t: Task, r: TaskReport): Promise<void>
+  /** Admin and Manager: put a ticked task back on the list. */
+  reopenTask(t: Task): Promise<void>
+  /** Short-lived link to a private photo, or null if it was removed (photos are kept 90 days). */
+  taskPhotoUrl(path: string): Promise<string | null>
+  /** Admin and Manager: delete photos older than 90 days. */
+  cleanTaskPhotos(): Promise<void>
+  listTaskTemplates(): Promise<TaskTemplate[]>
+  saveTaskTemplate(t: Omit<TaskTemplate, 'id'> & { id?: number }): Promise<void>
 
   getFeedUrl(): Promise<string | null>
   rotateFeed(): Promise<string>

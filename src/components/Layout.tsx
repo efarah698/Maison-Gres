@@ -3,6 +3,7 @@ import { api } from '../lib/api'
 import type { DemoApi } from '../lib/demoApi'
 import { useApp } from '../lib/app'
 import InstallHint from './InstallHint'
+import { L, useLang } from '../lib/lang'
 import { can, ROLE_LABEL, type Role } from '../lib/types'
 
 const Icon = ({ d }: { d: string }) => (
@@ -13,18 +14,22 @@ const ICONS = {
   clients: 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8',
   reports: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   admin: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+  staff: 'M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h10',
   me: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
 }
 
 export default function Layout() {
   const { me, settings } = useApp()
   const role = me?.role
+  const [lang] = useLang()
+  const staff = role === 'staff'
   const items = [
-    { to: '/', label: 'Units', icon: ICONS.home, show: true },
+    { to: '/', label: staff ? L[lang].tasks : 'Units', icon: staff ? ICONS.staff : ICONS.home, show: true },
+    { to: '/staff', label: 'Staff', icon: ICONS.staff, show: can(role, 'monitor') },
     { to: '/clients', label: 'Clients', icon: ICONS.clients, show: can(role, 'clients') },
     { to: '/reports', label: 'Reports', icon: ICONS.reports, show: can(role, 'reports') },
     { to: '/admin', label: role === 'auditor' ? 'Audit' : 'Admin', icon: ICONS.admin, show: can(role, 'admin') || can(role, 'audit') },
-    { to: '/account', label: 'Account', icon: ICONS.me, show: true },
+    { to: '/account', label: staff ? L[lang].account : 'Account', icon: ICONS.me, show: true },
   ].filter(i => i.show)
 
   return (
@@ -33,7 +38,7 @@ export default function Layout() {
         <div className="no-print bg-clay-600 text-white text-xs px-4 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
           <span><b>Demo mode</b>: sample data, nothing is saved. View as:</span>
           <div className="flex gap-1">
-            {(['admin', 'manager', 'auditor', 'viewer'] as Role[]).map(r => (
+            {(['admin', 'manager', 'auditor', 'viewer', 'staff'] as Role[]).map(r => (
               <button key={r} onClick={() => (api as DemoApi).setRole(r)}
                 className={`rounded-full px-2.5 py-0.5 ${role === r ? 'bg-white text-clay-700 font-semibold' : 'bg-white/15 hover:bg-white/25'}`}>{ROLE_LABEL[r]}</button>
             ))}

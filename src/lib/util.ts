@@ -16,6 +16,9 @@ export const toISO = (d: Date) => {
 }
 export const parseISO = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) }
 export const today = () => toISO(new Date())
+/** The resort's working day: Beirut time, ending at 4 AM. Same rule as resort_day() in the database. */
+export const resortDay = (d: Date) => new Date(d.getTime() - 4 * 3600000).toLocaleDateString('en-CA', { timeZone: 'Asia/Beirut' })
+export const resortToday = () => resortDay(new Date())
 export const addDays = (s: string, n: number) => { const d = parseISO(s); d.setDate(d.getDate() + n); return toISO(d) }
 export const nights = (ci: string, co: string) => Math.round((parseISO(co).getTime() - parseISO(ci).getTime()) / 86400000)
 export const fmtDate = (s: string, opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }) =>

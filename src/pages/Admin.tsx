@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { useApp } from '../lib/app'
-import { can, ROLE_LABEL, type AuditEntry, type Profile, type Role, type Unit } from '../lib/types'
+import { can, ROLE_LABEL, TEAM_LABEL, TEAMS, type AuditEntry, type Profile, type Role, type Team, type Unit } from '../lib/types'
 import { download, errMsg, fmtDateTime } from '../lib/util'
 import { Field, Modal, PageHeader } from '../components/ui'
 import { DEFAULT_TEMPLATES, PLACEHOLDERS, toWhatsAppNumber } from '../lib/messaging'
@@ -34,6 +34,21 @@ const ROLE_HELP: Record<Role, string> = {
   manager: 'Bookings, clients, payments and reports.',
   auditor: 'Read-only: all data, financials and the audit log.',
   viewer: 'Occupied units, number of guests, breakfast and staff notes. No names, no money.',
+  staff: 'Only their own checklists, plus guest numbers, breakfast and staff notes for today. No names, no money.',
+}
+
+function TeamPicker({ teams, shared, onChange }: { teams: Team[]; shared: boolean; onChange(teams: Team[], shared: boolean): void }) {
+  return (
+    <div className="w-full flex flex-wrap items-center gap-2 text-sm">
+      {TEAMS.map(t => {
+        const on = teams.includes(t)
+        return <button key={t} type="button" aria-pressed={on} onClick={() => onChange(on ? teams.filter(x => x !== t) : [...teams, t], shared)}
+          className={`rounded-full px-3 py-1.5 ${on ? 'bg-stone-800 text-sand-50' : 'bg-white border border-sand-300'}`}>{on && '✓ '}{TEAM_LABEL[t]}</button>
+      })}
+      <label className="flex items-center gap-2 min-h-[36px]"><input type="checkbox" checked={shared} onChange={e => onChange(teams, e.target.checked)} /> Shared phone (asks who did each task)</label>
+      {teams.length === 0 && <span className="text-red-700">Choose at least one team, or their list stays empty.</span>}
+    </div>
+  )
 }
 
 function Users() {
@@ -61,6 +76,7 @@ function Users() {
               <button className="btn-outline !py-1.5" onClick={() => setReset(p)}>Reset password</button>
               <button className={p.active ? 'btn-danger !py-1.5' : 'btn-outline !py-1.5'} onClick={() => update(p, { active: !p.active })}>{p.active ? 'Deactivate' : 'Reactivate'}</button>
             </div>
+            {p.role === 'staff' && <TeamPicker teams={p.teams ?? []} shared={p.shared_login ?? false} onChange={(teams, shared_login) => update(p, { teams, shared_login })} />}
           </div>
         ))}
       </div>
@@ -74,7 +90,7 @@ function Users() {
 
 function AddUser({ onClose, onDone }: { onClose(): void; onDone(): void }) {
   const { toast } = useApp()
-  const [f, setF] = useState({ email: '', full_name: '', role: 'manager' as Role, password: genPw() })
+  const [f, setF] = useState({ email: '', full_name: '', role: 'manager' as Role, password: genPw(), teams: [] as Team[], shared_login: false })
   const [busy, setBusy] = useState(false)
   async function save(e: React.FormEvent) {
     e.preventDefault(); setBusy(true)
@@ -87,6 +103,7 @@ function AddUser({ onClose, onDone }: { onClose(): void; onDone(): void }) {
         <Field label="Email (their login)"><input className="input" type="email" required value={f.email} onChange={e => setF(s => ({ ...s, email: e.target.value }))} /></Field>
         <Field label="Role"><select className="input" value={f.role} onChange={e => setF(s => ({ ...s, role: e.target.value as Role }))}>
           {(Object.keys(ROLE_LABEL) as Role[]).map(r => <option key={r} value={r}>{ROLE_LABEL[r]}: {ROLE_HELP[r]}</option>)}</select></Field>
+        {f.role === 'staff' && <TeamPicker teams={f.teams} shared={f.shared_login} onChange={(teams, shared_login) => setF(s => ({ ...s, teams, shared_login }))} />}
         <Field label="Temporary password"><input className="input font-mono" required minLength={8} value={f.password} onChange={e => setF(s => ({ ...s, password: e.target.value }))} /></Field>
         <p className="text-xs text-stone-700/70">Copy this password and send it to them privately. They should change it under Account after first login.</p>
         <div className="flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy}>Create user</button></div>
@@ -167,7 +184,7 @@ function Audit() {
     <div>
       <div className="flex flex-wrap gap-2 items-center mb-3">
         <select className="input !w-auto" value={table} onChange={e => setTable(e.target.value)}>
-          <option value="">All tables</option>{['reservations', 'payments', 'clients', 'units', 'profiles', 'settings'].map(t => <option key={t}>{t}</option>)}
+          <option value="">All tables</option>{['reservations', 'payments', 'clients', 'units', 'profiles', 'settings', 'task_checks', 'task_templates'].map(t => <option key={t}>{t}</option>)}
         </select>
         <span className="text-xs text-stone-700/60">Written by the database itself. Nobody, including the IT Admin, can edit or delete entries from the app.</span>
       </div>

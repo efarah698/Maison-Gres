@@ -9,6 +9,8 @@ import Clients from './pages/Clients'
 import Reports from './pages/Reports'
 import Admin from './pages/Admin'
 import Account from './pages/Account'
+import MyTasks from './pages/MyTasks'
+import StaffMonitor from './pages/StaffMonitor'
 
 function Guard({ perm, any, children }: { perm?: Perm; any?: Perm[]; children: JSX.Element }) {
   const { me } = useApp()
@@ -22,8 +24,9 @@ function Routed() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route index element={<Dashboard />} />
-        <Route path="unit/:id" element={<UnitPage />} />
+        <Route index element={can(me.role, 'tasks') ? <MyTasks /> : <Dashboard />} />
+        <Route path="unit/:id" element={can(me.role, 'tasks') ? <Navigate to="/" replace /> : <UnitPage />} />
+        <Route path="staff" element={<Guard perm="monitor"><StaffMonitor /></Guard>} />
         <Route path="clients" element={<Guard perm="clients"><Clients /></Guard>} />
         <Route path="reports" element={<Guard perm="reports"><Reports /></Guard>} />
         <Route path="admin" element={<Guard any={['admin', 'audit']}><Admin /></Guard>} />

@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Api } from './api'
-import type { Availability, Client, Payment, ReservationFull, Unit } from './types'
-import { DEFAULT_EXTRA_BED_RATE, enrich } from './util'
+import type { Availability, Client, Payment, ReservationFull, Task, Unit } from './types'
+import { addDays, DEFAULT_EXTRA_BED_RATE, enrich, resortToday } from './util'
 import { DEFAULT_TEMPLATES } from './messaging'
 
 export function supabaseApi(url: string, anonKey: string): Api {
@@ -14,9 +14,9 @@ export function supabaseApi(url: string, anonKey: string): Api {
     async getMe() {
       const { data: { session } } = await sb.auth.getSession()
       if (!session) return null
-      const p = ok(await sb.from('profiles').select('id,email,full_name,role,active').eq('id', session.user.id).maybeSingle())
+      const p = ok(await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle())
       if (!p || !p.active) { await sb.auth.signOut(); throw new Error('Your account is not active. Ask the IT Admin.') }
-      return { id: p.id, email: p.email, full_name: p.full_name, role: p.role }
+      return { id: p.id, email: p.email, full_name: p.full_name, role: p.role, teams: p.teams ?? [], shared_login: p.shared_login ?? false }
     },
     onAuthChange(cb) {
       const { data } = sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_IN' || ev === 'SIGNED_OUT') cb() })
@@ -75,9 +75,13 @@ export function supabaseApi(url: string, anonKey: string): Api {
     async listProfiles() { return ok(await sb.from('profiles').select('*').order('created_at')) },
     async updateProfile(id, patch) { ok(await sb.from('profiles').update(patch).eq('id', id)) },
     async createUser(u) {
-      const { data, error } = await sb.functions.invoke('admin-users', { body: { action: 'create', ...u } })
+      // The deployed admin-users function doesn't know the Staff role: create with the weakest role, then set it
+      const staff = u.role === 'staff'
+      const { teams, shared_login, ...account } = u
+      const { data, error } = await sb.functions.invoke('admin-users', { body: { action: 'create', ...account, role: staff ? 'viewer' : u.role } })
       if (error) throw new Error((await error.context?.json?.().catch(() => null))?.error || error.message)
       if (data?.error) throw new Error(data.error)
+      if (staff) await api.updateProfile(data.id, { role: 'staff', teams, shared_login })
     },
     async resetPassword(user_id, password) {
       const { data, error } = await sb.functions.invoke('admin-users', { body: { action: 'reset_password', user_id, password } })
@@ -88,9 +92,41 @@ export function supabaseApi(url: string, anonKey: string): Api {
       return ok(await sb.from('audit_log').select('*').order('created_at', { ascending: false }).limit(limit))
     },
     async exportAll() {
-      const tables = ['units', 'clients', 'reservations', 'payments', 'settings', 'guest_messages', 'profiles', 'audit_log'] as const
+      const tables = ['units', 'clients', 'reservations', 'payments', 'settings', 'guest_messages', 'profiles', 'task_templates', 'task_checks', 'audit_log'] as const
       const res = await Promise.all(tables.map(t => sb.from(t).select('*')))
       return { exported_at: new Date().toISOString(), ...Object.fromEntries(tables.map((t, i) => [t, ok(res[i])])) }
+    },
+
+    async listTasks(from, to) {
+      // Supabase returns 1000 rows at most per call; a busy month has more
+      const out: Task[] = []
+      for (;;) {
+        const page = ok(await sb.rpc('get_tasks', { p_from: from, p_to: to }).range(out.length, out.length + 999)) as Task[]
+        out.push(...page)
+        if (page.length < 1000) return out
+      }
+    },
+    async completeTask(t, r) {
+      let path: string | null = null
+      if (r.photo) {
+        const { data: { session } } = await sb.auth.getSession()
+        if (!session) throw new Error('Not signed in')
+        path = `${session.user.id}/${crypto.randomUUID()}.jpg`
+        ok(await sb.storage.from('task-photos').upload(path, r.photo, { contentType: 'image/jpeg' }))
+      }
+      ok(await sb.rpc('complete_task', { p_template: t.template_id, p_unit: t.unit_id, p_due: t.due, p_status: r.status, p_note: r.note, p_level: r.level, p_photo: path, p_name: r.name || null }))
+    },
+    async reopenTask(t) { ok(await sb.rpc('reopen_task', { p_template: t.template_id, p_unit: t.unit_id, p_due: t.due })) },
+    async taskPhotoUrl(path) { return (await sb.storage.from('task-photos').createSignedUrl(path, 600)).data?.signedUrl ?? null },
+    async cleanTaskPhotos() {
+      const old = ok(await sb.from('task_checks').select('photo_path').not('photo_path', 'is', null).lt('due', addDays(resortToday(), -90)).limit(200)) as Pick<Task, 'photo_path'>[]
+      if (!old.length) return
+      ok(await sb.storage.from('task-photos').remove(old.map(o => o.photo_path!)))
+      ok(await sb.rpc('forget_old_photos'))
+    },
+    async listTaskTemplates() { return ok(await sb.from('task_templates').select('id,team,title,title_ar,frequency,weekday,months,photo_required,asks_level,sort,active').order('team').order('sort').order('id')) },
+    async saveTaskTemplate({ id, ...t }) {
+      ok(id ? await sb.from('task_templates').update(t).eq('id', id) : await sb.from('task_templates').insert(t))
     },
 
     async getFeedUrl() {
