@@ -39,7 +39,8 @@ Create one test user per role (Admin → Users → Add user), then sign in as ea
 
 ## Staff
 - [ ] Sees only Tasks and Account; Arabic/English button works
-- [ ] Sees only the tasks of their own team(s), no names and no amounts
+- [ ] Sees only the tasks of their own team(s), no amounts
+- [ ] Reception sees the names of today's guests, no phone numbers. Cleaning, Kitchen and Maintenance → **must not** see any name
 - [ ] "Done" on a photo task without a photo → **must fail**
 - [ ] Report a problem → it appears under Staff → "Needs your attention" for the Admin and Manager
 - [ ] Tick a photo task from a real phone → the camera opens, and the Admin can open the photo

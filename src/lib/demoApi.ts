@@ -189,6 +189,11 @@ export function demoApi(): DemoApi {
       const mine = role === 'staff' ? me().teams : null
       return delay(tasks.list(mine ? [from, addDays(resortToday(), -6)].sort()[1] : from, to).filter(t => !mine || mine.includes(t.team)))
     },
+    async guestNames() {
+      if (!me().teams.includes('reception')) return {}
+      const d = resortToday()
+      return delay(Object.fromEntries(db.reservations.filter(r => r.status === 'confirmed' && r.check_in <= d && d <= r.check_out).map(r => [r.id, db.clients.find(c => c.id === r.client_id)?.full_name ?? ''])))
+    },
     async completeTask(t, r) {
       need('admin', 'manager', 'staff')
       if (r.status === 'problem' && !r.note.trim()) throw new Error('Describe the problem.')

@@ -21,7 +21,7 @@ Reservation manager for a 9-unit resort: availability calendars, clients, paymen
 | Staff monitoring (tasks, photos) | ✓ | ✓ | read | ✗ |
 | Edit staff checklists | ✓ | ✓ | ✗ | ✗ |
 
-**Staff** (cleaning, maintenance, reception, kitchen) see only their own team's checklist, plus today's guest numbers, breakfast and staff notes. No names, no money, no calendar feed.
+**Staff** (cleaning, maintenance, reception, kitchen) see only their own team's checklist, plus today's guest numbers, breakfast and staff notes. No money, no phone numbers, no calendar feed. Only the reception team also gets the names of today's guests (`get_guest_names()`).
 
 Enforced by Postgres RLS policies in `supabase/migrations/0002_security.sql` and `0009_viewer_stay_info.sql`. Viewers can't read the units, settings, reservations, clients or payments tables; they get price-free data from `get_availability()`, `get_units_basic()` and `get_resort_name()`. The UI only mirrors them.
 

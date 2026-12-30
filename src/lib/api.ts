@@ -43,6 +43,8 @@ export interface Api {
 
   /** What had to be done and what was done. Staff get their own teams, last 7 days only. */
   listTasks(from: string, to: string): Promise<Task[]>
+  /** Reception team only: names of today's guests, by booking id. Empty for everyone else. */
+  guestNames(): Promise<Record<string, string>>
   completeTask(t: Task, r: TaskReport): Promise<void>
   /** Admin and Manager: put a ticked task back on the list. */
   reopenTask(t: Task): Promise<void>

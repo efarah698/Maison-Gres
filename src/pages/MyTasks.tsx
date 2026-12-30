@@ -18,6 +18,8 @@ export default function MyTasks() {
   const s = L[lang]
   const [tasks, setTasks] = useState<Task[] | null>(null)
   const [stays, setStays] = useState<Availability[]>([])
+  const [names, setNames] = useState<Record<string, string>>({})
+  const reception = !!me?.teams.includes('reception')
   const [open, setOpen] = useState<{ t: Task; kind: 'done' | 'problem' } | null>(null)
   const day = resortToday()
 
@@ -25,7 +27,8 @@ export default function MyTasks() {
     const d = resortToday()
     api.listTasks(addDays(d, -6), d).then(setTasks).catch(e => toast(errMsg(e), 'err'))
     api.availability(d, d).then(setStays).catch(() => {})
-  }, [toast])
+    if (reception) api.guestNames().then(setNames).catch(e => toast(errMsg(e), 'err'))
+  }, [toast, reception])
   useEffect(() => {
     load()
     const again = () => { if (document.visibilityState === 'visible') load() }
@@ -60,6 +63,7 @@ export default function MyTasks() {
               <li key={r.id} className="py-2.5">
                 <div className="flex justify-between gap-3"><b>{units.find(u => u.id === r.unit_id)?.name || `Unit ${r.unit_id}`}</b>
                   <span>{r.check_in === day ? s.arriving : r.check_out === day ? s.leaving : s.staying} · {s.guests(r.guests)}{r.breakfast ? ` · ${s.breakfast}` : kitchen ? ` · ${s.noBreakfast}` : ''}</span></div>
+                {names[r.id] && <p dir="auto" className="font-medium break-words">{names[r.id]}</p>}
                 {r.staff_note && <p dir="auto" className="mt-1 text-stone-700/80 break-words">{r.staff_note}</p>}
               </li>
             ))}
@@ -78,7 +82,7 @@ export default function MyTasks() {
       </div>
 
       {me?.teams.length === 0 && <div className="card p-4 mb-4 text-sm">{s.noTeam}</div>}
-      {kitchen && guestList}
+      {(kitchen || reception) && guestList}
       {tasks && todo.length === 0 && me?.teams.length !== 0 && <div className="card mb-4"><Empty>{s.empty}</Empty></div>}
 
       {[...groups].map(([g, list]) => (
@@ -103,7 +107,7 @@ export default function MyTasks() {
         </section>
       ))}
 
-      {!kitchen && guestList}
+      {!kitchen && !reception && guestList}
 
       {finished.length > 0 && (
         <details className="card p-4 mb-4 text-sm">

@@ -270,7 +270,22 @@ end $$;
 revoke execute on function public.forget_old_photos() from anon, public;
 grant execute on function public.forget_old_photos() to authenticated;
 
--- 12. Starting checklists. Edit them in the app: Staff > Checklists. Added only if there are none yet.
+-- 12. Reception welcomes guests, so it sees their names. Names only, today's stays only.
+--     No phone, no price, no private notes, and nothing at all for the other teams.
+create or replace function public.get_guest_names()
+returns table (reservation_id uuid, guest_name text)
+language sql stable security definer set search_path = public as $$
+  select r.id, c.full_name
+  from public.reservations r join public.clients c on c.id = r.client_id
+  where public.has_role('staff')
+    and exists (select 1 from public.profiles p where p.id = auth.uid() and 'reception' = any(p.teams))
+    and r.status::text = 'confirmed'
+    and public.resort_day(now()) between r.check_in and r.check_out
+$$;
+revoke execute on function public.get_guest_names() from anon, public;
+grant execute on function public.get_guest_names() to authenticated;
+
+-- 13. Starting checklists. Edit them in the app: Staff > Checklists. Added only if there are none yet.
 insert into public.task_templates (team, title, title_ar, frequency, weekday, months, photo_required, asks_level, sort)
 select * from (values
   ('housekeeping', 'Toilets and bathrooms cleaned', 'تنظيف الحمامات والتواليت', 'checkout', 1, null::int[], false, false, 10),

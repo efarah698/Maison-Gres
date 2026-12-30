@@ -106,6 +106,10 @@ export function supabaseApi(url: string, anonKey: string): Api {
         if (page.length < 1000) return out
       }
     },
+    async guestNames() {
+      const rows = ok(await sb.rpc('get_guest_names')) as { reservation_id: string; guest_name: string }[]
+      return Object.fromEntries(rows.map(r => [r.reservation_id, r.guest_name]))
+    },
     async completeTask(t, r) {
       let path: string | null = null
       if (r.photo) {
