@@ -1,7 +1,8 @@
 import type { Api } from './api'
 import { DEFAULT_TEMPLATES } from './messaging'
-import type { AuditEntry, Client, Me, Payment, Profile, Reservation, Role, Settings, Task, TaskTemplate, Unit } from './types'
-import { parseISO, addDays, enrich, nights, overlaps, resortDay, resortToday, today, DEFAULT_EXTRA_BED_RATE } from './util'
+import { demoStaff } from './demoStaff'
+import type { AuditEntry, Client, Me, Payment, Profile, Reservation, Role, Settings, Unit } from './types'
+import { parseISO, addDays, enrich, nights, overlaps, today, DEFAULT_EXTRA_BED_RATE } from './util'
 
 /** In-memory sample data so the app can be explored without a backend. Nothing is saved. */
 export interface DemoApi extends Api { users(): { id: string; label: string }[]; setUser(id: string): void }
@@ -80,7 +81,6 @@ export function demoApi(): DemoApi {
   const log = (action: string, table: string, id: string, before: unknown, after: unknown) =>
     audit.unshift({ id: audit.length + 1, actor_email: me().email, action, table_name: table, record_id: String(id),
       before: before ? structuredClone(before) as Record<string, unknown> : null, after: after ? structuredClone(after) as Record<string, unknown> : null, created_at: new Date().toISOString() })
-  const tasks = demoTasks(db.reservations, db.units)
   const need = (...roles: Role[]) => { if (!roles.includes(role)) throw new Error('Your role is not allowed to do that.') }
 
   return {
@@ -184,98 +184,9 @@ export function demoApi(): DemoApi {
     async listAudit() { need('admin', 'auditor'); return delay(audit) },
     async exportAll() { need('admin'); return delay({ exported_at: new Date().toISOString(), ...db, settings, audit_log: audit }) },
 
-    async listTasks(from, to) {
-      need('admin', 'manager', 'auditor', 'staff')
-      const mine = role === 'staff' ? me().teams : null
-      return delay(tasks.list(mine ? [from, addDays(resortToday(), -6)].sort()[1] : from, to).filter(t => !mine || mine.includes(t.team)))
-    },
-    async guestNames() {
-      if (!me().teams.includes('reception')) return {}
-      const d = resortToday()
-      return delay(Object.fromEntries(db.reservations.filter(r => r.status === 'confirmed' && r.check_in <= d && d <= r.check_out).map(r => [r.id, db.clients.find(c => c.id === r.client_id)?.full_name ?? ''])))
-    },
-    async completeTask(t, r) {
-      need('admin', 'manager', 'staff')
-      if (r.status === 'problem' && !r.note.trim()) throw new Error('Describe the problem.')
-      tasks.check(t, { status: r.status, note: r.note.trim(), level: r.level, photo_path: r.photo ? URL.createObjectURL(r.photo) : null, done_by_name: r.name ? `${r.name} (${me().full_name})` : me().full_name, done_at: new Date().toISOString() })
-    },
-    async reopenTask(t) { need('admin', 'manager'); log('delete', 'task_checks', `${t.title} ${t.due}`, t, null); tasks.uncheck(t) },
-    async taskPhotoUrl(path) { return path },
-    async cleanTaskPhotos() { /* nothing stored in the demo */ },
-    async listTaskTemplates() { need('admin', 'manager', 'auditor'); return delay(tasks.templates) },
-    async saveTaskTemplate(t) {
-      need('admin', 'manager'); const i = tasks.templates.findIndex(x => x.id === t.id)
-      if (i >= 0) tasks.templates[i] = { ...t, id: tasks.templates[i].id }; else tasks.templates.push({ ...t, id: tasks.templates.length + 1 })
-    },
+    ...demoStaff({ db, me, need, log, delay, settings: () => settings }),
 
     async getFeedUrl() { return 'https://YOUR-PROJECT.supabase.co/functions/v1/ical?token=demo-token-shown-after-setup' },
     async rotateFeed() { return 'https://YOUR-PROJECT.supabase.co/functions/v1/ical?token=demo-token-' + uid() },
   }
-}
-
-/** Same rules as get_tasks() in 0010_staff_tasks.sql, with two weeks of made-up history. */
-function demoTasks(reservations: Reservation[], units: Unit[]) {
-  type Check = Pick<Task, 'note' | 'level' | 'photo_path' | 'done_by_name' | 'done_at'> & { status: 'done' | 'problem' }
-  const T = (team: TaskTemplate['team'], title: string, title_ar: string, frequency: TaskTemplate['frequency'], sort: number, x: Partial<TaskTemplate> = {}): TaskTemplate =>
-    ({ id: 0, team, title, title_ar, frequency, sort, weekday: 1, months: null, photo_required: false, asks_level: false, active: true, ...x })
-  const winter = [11, 12, 1, 2, 3]
-  const templates = [
-    T('housekeeping', 'Toilets and bathrooms cleaned', 'تنظيف الحمامات والتواليت', 'checkout', 10),
-    T('housekeeping', 'Bedrooms: sheets changed, beds made', 'غرف النوم: تغيير الشراشف وترتيب الأسرّة', 'checkout', 20),
-    T('housekeeping', 'Floors, kitchen and bins', 'الأرض والمطبخ والنفايات', 'checkout', 30),
-    T('housekeeping', 'Unit ready (photo)', 'الوحدة جاهزة (صورة)', 'checkout', 40, { photo_required: true }),
-    T('housekeeping', 'Toilets and bathrooms checked', 'فحص الحمامات والتواليت', 'stay', 50),
-    T('housekeeping', 'Bedrooms tidied', 'ترتيب غرف النوم', 'stay', 60),
-    T('housekeeping', 'Firewood for the fireplace', 'حطب للشمينيه', 'arrival', 70, { months: winter }),
-    T('housekeeping', 'Firewood refilled', 'تعبئة الحطب', 'stay', 80, { months: winter }),
-    T('maintenance', 'Mezout level (photo of the gauge)', 'مستوى المازوت (صورة العدّاد)', 'weekly', 10, { photo_required: true, asks_level: true }),
-    T('maintenance', 'Water tank level (photo)', 'مستوى خزان المياه (صورة)', 'weekly', 15, { photo_required: true, asks_level: true }),
-    T('maintenance', 'Pools check', 'فحص المسابح', 'daily', 20, { months: [5, 6, 7, 8, 9, 10], photo_required: true }),
-    T('maintenance', 'Pools check (winter)', 'فحص المسابح (شتاء)', 'weekly', 30, { months: [11, 12, 1, 2, 3, 4], photo_required: true }),
-    T('maintenance', 'Gardens watered', 'سقاية الجناين', 'daily', 40, { months: [6, 7, 8, 9] }),
-    T('reception', "Keys and welcome ready for today's arrivals", 'تجهيز المفاتيح والاستقبال لوصول اليوم', 'daily', 10),
-    T('reception', 'Keys collected from departures', 'استلام المفاتيح من المغادرين', 'daily', 20),
-    T('kitchen', 'Breakfast served', 'تقديم الفطور', 'daily', 10),
-    T('kitchen', 'Fridges checked', 'فحص البرادات', 'daily', 20),
-    T('kitchen', 'Kitchen cleaned at closing (photo)', 'تنظيف المطبخ عند الإقفال (صورة)', 'daily', 30, { photo_required: true }),
-    // Weekly tasks fall on today's weekday, so the demo's maintenance page is never empty
-  ].map((t, i) => ({ ...t, id: i + 1, weekday: parseISO(resortToday()).getDay() }))
-  const checks = new Map<string, Check>()
-  const key = (t: Pick<Task, 'template_id' | 'unit_id' | 'due'>) => `${t.template_id}|${t.unit_id}|${t.due}`
-
-  function list(from: string, to: string): Task[] {
-    const now = resortToday(), out: Task[] = []
-    for (let d = to < now ? to : now; d >= from; d = addDays(d, -1)) for (const t of templates) {
-      if (!t.active || (t.months && !t.months.includes(Number(d.slice(5, 7))))) continue
-      const site = t.frequency === 'daily' || (t.frequency === 'weekly' && parseISO(d).getDay() === t.weekday)
-      const ids = site ? [null] : [...new Set(reservations.filter(r => r.status === 'confirmed' && (
-        (t.frequency === 'checkout' && r.check_out === d) || (t.frequency === 'arrival' && r.check_in === d) || (t.frequency === 'stay' && r.check_in < d && d < r.check_out))).map(r => r.unit_id))].sort()
-      for (const unit_id of ids) {
-        const c = checks.get(key({ template_id: t.id, unit_id, due: d }))
-        const until = t.frequency === 'daily' || t.frequency === 'stay' ? d : addDays(d, 6)
-        const state: Task['state'] = c ? (c.status === 'problem' ? 'problem' : resortDay(new Date(c.done_at!)) > d ? 'done_late' : 'done') : d === now ? 'todo' : until >= now ? 'late' : 'missed'
-        out.push({ template_id: t.id, team: t.team, title: t.title, title_ar: t.title_ar, frequency: t.frequency, unit_id, unit_name: units.find(u => u.id === unit_id)?.name ?? null, due: d,
-          photo_required: t.photo_required, asks_level: t.asks_level, sort: t.sort, state, note: c?.note ?? '', level: c?.level ?? null, photo_path: c?.photo_path ?? null, done_by_name: c?.done_by_name ?? null, done_at: c?.done_at ?? null })
-      }
-    }
-    return out
-  }
-  const check = (t: Task, c: Check) => {
-    const old = checks.get(key(t))
-    if (old?.status === 'done') throw new Error('This task is already done.')
-    checks.set(key(t), { ...c, note: c.note || old?.note || '', level: c.level ?? old?.level ?? null, photo_path: c.photo_path ?? old?.photo_path ?? null })
-  }
-
-  const WHO = { housekeeping: 'Rana', maintenance: 'Georges', reception: 'Maya', kitchen: 'Sami' }
-  const now = resortToday()
-  let n = 0
-  for (const t of list(addDays(now, -30), now)) {
-    n = (n * 31 + 17) % 101
-    if (t.due === now ? n > 40 || t.team === 'maintenance' : n > 92 && !t.asks_level) continue
-    const at = t.due === now ? Date.now() - 20 * 60000 : parseISO(t.due).getTime() + (10 + n % 7) * 3600000
-    const problem = (n === 40 && !t.asks_level) || (t.due === now && n > 34 && !t.photo_required)
-    const weeks = Math.round((parseISO(now).getTime() - parseISO(t.due).getTime()) / (7 * 86400000))
-    check(t, { status: problem ? 'problem' : 'done', note: problem ? 'Water leak under the sink.' : '', level: t.asks_level ? (t.title.startsWith('Mezout') ? 35 + weeks * 15 : 80 - weeks * 5) : null, photo_path: null, done_by_name: WHO[t.team], done_at: new Date(at).toISOString() })
-  }
-  return { templates, list, check, uncheck: (t: Task) => { checks.delete(key(t)) } }
 }

@@ -19,9 +19,12 @@ Reservation manager for a 9-unit resort: availability calendars, clients, paymen
 | Audit log | ✓ | ✗ | ✓ | ✗ |
 | Users, units, settings, backup | ✓ | ✗ | ✗ | ✗ |
 | Staff monitoring (tasks, photos) | ✓ | ✓ | read | ✗ |
-| Edit staff checklists | ✓ | ✓ | ✗ | ✗ |
+| Approve staff work, solve problems | ✓ | ✓ | ✗ | ✗ |
+| Edit staff checklists and places | ✓ | ✓ | ✗ | ✗ |
 
-**Staff** (cleaning, maintenance, reception, kitchen) see only their own team's checklist, plus today's guest numbers, breakfast and staff notes. No money, no phone numbers, no calendar feed. Only the reception team also gets the names of today's guests (`get_guest_names()`).
+IT Admin can do everything a Manager can and gets every alert a Manager gets.
+
+**Staff** (cleaning, maintenance, reception, kitchen) see only their own team's checklist, plus today's guest numbers, breakfast and staff notes. No phone numbers, no calendar feed, no money. The exception is reception, which also gets the names of today's guests, the amount left to pay, extra beds and notes (`get_reception_guests()`), and never the total or the nightly rate. Reception can't check guests in.
 
 Enforced by Postgres RLS policies in `supabase/migrations/0002_security.sql` and `0009_viewer_stay_info.sql`. Viewers can't read the units, settings, reservations, clients or payments tables; they get price-free data from `get_availability()`, `get_units_basic()` and `get_resort_name()`. The UI only mirrors them.
 
@@ -31,6 +34,10 @@ Enforced by Postgres RLS policies in `supabase/migrations/0002_security.sql` and
 - **Payment status** is derived from payments: unpaid / partial / paid. Negative payments are refunds.
 - **Audit log** is written by database triggers and is append-only (updates and deletes are blocked even for direct SQL).
 - **Staff tasks** (`0010_staff_tasks.sql`): the tasks of a day are worked out from `task_templates` and the bookings; `task_checks` stores what was done. No background job. Staff go through `get_tasks()` and `complete_task()` only. Photos are in the private `task-photos` bucket for 90 days and are not part of the database backup.
+- **Second check** (`0011_approvals_problems_alerts.sql`): finished cleaning and maintenance work waits for reception, a manager or an admin. One approval is enough. "Not OK" sends it back with a reason. Check-in warns (but doesn't block) if the cleaning isn't approved or money is unpaid.
+- **Problems** go open → solved → confirmed, with the history under Reports → Problems.
+- **Money taken by reception** is stored in `collections`. It becomes a payment only when a manager or admin records it from the booking.
+- **Alerts** are rows in `alerts`, shown under the bell. `supabase/functions/push` also sends them to phones (Web Push). It creates its own keys in `push_keys` on first use. Without the function the bell still works.
 - **Calendar feed:** `supabase/functions/ical` serves a per-user secret `.ics` link. All-day events with a 09:00 alert the day before check-in.
 - **User management:** `supabase/functions/admin-users` (IT Admin only) creates users with a temporary password and resets passwords. Open sign-up is disabled.
 
@@ -51,6 +58,6 @@ src/lib/supabaseApi.ts    live implementation
 src/lib/demoApi.ts        demo implementation with sample data
 src/pages/                Dashboard, UnitPage (calendar), Clients, Reports, Admin, Account, Login
 supabase/migrations/      run in order in the Supabase SQL editor
-supabase/functions/       ical (calendar feed), admin-users (user management)
+supabase/functions/       ical (calendar feed), admin-users (user management), push (phone alerts)
 .github/workflows/        GitHub Pages deploy
 ```

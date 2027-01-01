@@ -47,19 +47,39 @@ export const TEAMS: Team[] = ['housekeeping', 'maintenance', 'reception', 'kitch
 export const TEAM_LABEL: Record<Team, string> = { housekeeping: 'Cleaning', maintenance: 'Maintenance', reception: 'Reception', kitchen: 'Kitchen' }
 export type Frequency = 'daily' | 'weekly' | 'checkout' | 'arrival' | 'stay'
 export interface TaskTemplate {
-  id: number; team: Team; title: string; title_ar: string; frequency: Frequency
+  id: number; team: Team
+  /** Somewhere that is not a unit, such as the public restroom. Empty = a general task. */
+  place: string; place_ar: string
+  title: string; title_ar: string; frequency: Frequency
   /** Weekly only, 0 = Sunday. */
   weekday: number
   /** null = all year. */
   months: number[] | null
   photo_required: boolean; asks_level: boolean; sort: number; active: boolean
 }
-/** late = still possible to do. missed = closed without being done. */
-export type TaskState = 'todo' | 'late' | 'missed' | 'done' | 'done_late' | 'problem'
+/** late = still possible to do. missed = closed without being done. redo = sent back after the second check. */
+export type TaskState = 'todo' | 'late' | 'missed' | 'redo' | 'done' | 'done_late'
 export interface Task {
-  template_id: number; team: Team; title: string; title_ar: string; frequency: Frequency
+  template_id: number; team: Team; place: string; place_ar: string; title: string; title_ar: string; frequency: Frequency
   unit_id: number | null; unit_name: string | null; due: string
   photo_required: boolean; asks_level: boolean; sort: number
   state: TaskState; note: string; level: number | null; photo_path: string | null; done_by_name: string | null; done_at: string | null
+  done_by_me: boolean; approved_by_name: string | null; approved_at: string | null
 }
-export interface TaskReport { status: 'done' | 'problem'; note: string; level: number | null; photo: Blob | null; name: string }
+export interface TaskReport { note: string; level: number | null; photo: Blob | null; name: string }
+/** open -> solved (maintenance) -> confirmed (reception or manager) */
+export interface Problem {
+  id: string; unit_id: number | null; unit_name: string | null; place: string; task: string | null; description: string; photo_path: string | null
+  reported_by_name: string; created_at: string; status: 'open' | 'solved' | 'confirmed'
+  solved_by_name: string | null; solved_at: string | null; solved_note: string; solved_photo_path: string | null
+  confirmed_by_name: string | null; confirmed_at: string | null; reopened: number; reopen_note: string
+  /** Reported by me / solved by me. */
+  mine: boolean; solved_by_me: boolean
+}
+export interface NewProblem { description: string; unit_id: number | null; place: string; template_id: number | null; photo: Blob | null; name: string }
+/** ref says what it is about, e.g. 'money|<booking id>'. */
+export interface Alert { id: number; ref: string; title: string; body: string; created_at: string; read_at: string | null }
+/** What reception sees of a booking: never the total or the nightly price. waiting = collected, not recorded by the manager yet. */
+export interface ReceptionGuest { guest_name: string; remaining: number; waiting: number; currency: string; extra_beds: number }
+/** Money reception took, until the manager records it as a payment. */
+export interface Collection { id: string; reservation_id: string; unit_name: string; guest_name: string; amount: number; note: string; collected_by_name: string; created_at: string }

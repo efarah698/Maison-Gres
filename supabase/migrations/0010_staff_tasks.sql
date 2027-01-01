@@ -127,7 +127,8 @@ create or replace function public.task_open_until(p_frequency text, p_due date) 
 language sql immutable as $$ select case when p_frequency in ('daily', 'stay') then p_due else p_due + 6 end $$;
 
 -- 7. The task list. Staff: their own teams, the last week only. Admin, Manager, Auditor: everything.
-create or replace function public.get_tasks(p_from date, p_to date)
+drop function if exists public.get_tasks(date, date);
+create function public.get_tasks(p_from date, p_to date)
 returns table (template_id int, team text, title text, title_ar text, frequency text, unit_id int, unit_name text, due date,
   photo_required boolean, asks_level boolean, sort int, state text, note text, level int, photo_path text, done_by_name text, done_at timestamptz)
 language plpgsql stable security definer set search_path = public as $$

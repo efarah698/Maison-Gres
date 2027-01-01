@@ -1,13 +1,38 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Api } from './api'
-import type { Availability, Client, Payment, ReservationFull, Task, Unit } from './types'
+import type { Availability, Client, Collection, Payment, Problem, ReceptionGuest, ReservationFull, Task, Unit } from './types'
 import { addDays, DEFAULT_EXTRA_BED_RATE, enrich, resortToday } from './util'
+import { forgetPush } from './push'
 import { DEFAULT_TEMPLATES } from './messaging'
 
 export function supabaseApi(url: string, anonKey: string): Api {
   const sb = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } })
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const ok = (r: { data: any; error: unknown }): any => { if (r.error) throw r.error; return r.data }
+
+  /** Supabase returns 1000 rows at most per call; a busy month has more. */
+  async function all<T>(fn: string, args: Record<string, unknown>): Promise<T[]> {
+    const out: T[] = []
+    for (;;) {
+      const page = ok(await sb.rpc(fn, args).range(out.length, out.length + 999)) as T[]
+      out.push(...page)
+      if (page.length < 1000) return out
+    }
+  }
+  /** Do something that may alert other people, then have the server send the phone alerts. Those must never block or fail the action. */
+  async function act(fn: string, args: Record<string, unknown>) {
+    ok(await sb.rpc(fn, args))
+    sb.functions.invoke('push', { body: { action: 'send' } }).catch(() => {})
+  }
+  async function upload(photo: Blob | null) {
+    if (!photo) return null
+    const { data: { session } } = await sb.auth.getSession()
+    if (!session) throw new Error('Not signed in')
+    const path = `${session.user.id}/${crypto.randomUUID()}.jpg`
+    ok(await sb.storage.from('task-photos').upload(path, photo, { contentType: 'image/jpeg' }))
+    return path
+  }
+  const which = (t: Task) => ({ p_template: t.template_id, p_unit: t.unit_id, p_due: t.due })
 
   const api: Api = {
     mode: 'live',
@@ -23,7 +48,12 @@ export function supabaseApi(url: string, anonKey: string): Api {
       return () => data.subscription.unsubscribe()
     },
     async signIn(email, password) { ok(await sb.auth.signInWithPassword({ email, password })) },
-    async signOut() { await sb.auth.signOut() },
+    async signOut() {
+      // This phone must stop getting alerts meant for the person who signs out
+      const endpoint = await forgetPush().catch(() => null)
+      if (endpoint) await sb.rpc('drop_push', { p_endpoint: endpoint })
+      await sb.auth.signOut()
+    },
     async changePassword(password) { ok(await sb.auth.updateUser({ password })) },
 
     async getSettings() {
@@ -92,35 +122,35 @@ export function supabaseApi(url: string, anonKey: string): Api {
       return ok(await sb.from('audit_log').select('*').order('created_at', { ascending: false }).limit(limit))
     },
     async exportAll() {
-      const tables = ['units', 'clients', 'reservations', 'payments', 'settings', 'guest_messages', 'profiles', 'task_templates', 'task_checks', 'audit_log'] as const
+      const tables = ['units', 'clients', 'reservations', 'payments', 'settings', 'guest_messages', 'profiles', 'task_templates', 'task_checks', 'problems', 'collections', 'audit_log'] as const
       const res = await Promise.all(tables.map(t => sb.from(t).select('*')))
       return { exported_at: new Date().toISOString(), ...Object.fromEntries(tables.map((t, i) => [t, ok(res[i])])) }
     },
 
-    async listTasks(from, to) {
-      // Supabase returns 1000 rows at most per call; a busy month has more
-      const out: Task[] = []
-      for (;;) {
-        const page = ok(await sb.rpc('get_tasks', { p_from: from, p_to: to }).range(out.length, out.length + 999)) as Task[]
-        out.push(...page)
-        if (page.length < 1000) return out
-      }
+    async listTasks(from, to) { return all<Task>('get_tasks', { p_from: from, p_to: to }) },
+    async receptionGuests() {
+      const rows = ok(await sb.rpc('get_reception_guests')) as (ReceptionGuest & { reservation_id: string })[]
+      return Object.fromEntries(rows.map(({ reservation_id, ...g }) => [reservation_id, { ...g, remaining: Number(g.remaining), waiting: Number(g.waiting) }]))
     },
-    async guestNames() {
-      const rows = ok(await sb.rpc('get_guest_names')) as { reservation_id: string; guest_name: string }[]
-      return Object.fromEntries(rows.map(r => [r.reservation_id, r.guest_name]))
+    async reportCollected(id, amount, note, name) { await act('report_collected', { p_reservation: id, p_amount: amount, p_note: note, p_name: name || null }) },
+    async listCollections() {
+      const rows = ok(await sb.from('collections').select('id, reservation_id, amount, note, collected_by_name, created_at, reservation:reservations(unit:units(name), client:clients(full_name))').eq('status', 'waiting').order('created_at'))
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return rows.map(({ reservation: r, ...k }: any): Collection => ({ ...k, amount: Number(k.amount), unit_name: r?.unit?.name ?? '', guest_name: r?.client?.full_name ?? '' }))
     },
-    async completeTask(t, r) {
-      let path: string | null = null
-      if (r.photo) {
-        const { data: { session } } = await sb.auth.getSession()
-        if (!session) throw new Error('Not signed in')
-        path = `${session.user.id}/${crypto.randomUUID()}.jpg`
-        ok(await sb.storage.from('task-photos').upload(path, r.photo, { contentType: 'image/jpeg' }))
-      }
-      ok(await sb.rpc('complete_task', { p_template: t.template_id, p_unit: t.unit_id, p_due: t.due, p_status: r.status, p_note: r.note, p_level: r.level, p_photo: path, p_name: r.name || null }))
-    },
-    async reopenTask(t) { ok(await sb.rpc('reopen_task', { p_template: t.template_id, p_unit: t.unit_id, p_due: t.due })) },
+    async recordCollection(id, method) { await act('handle_collection', { p_id: id, p_record: true, p_method: method }) },
+    async refuseCollection(id, reason) { await act('handle_collection', { p_id: id, p_record: false, p_reason: reason }) },
+    async completeTask(t, r) { await act('complete_task', { ...which(t), p_note: r.note, p_level: r.level, p_photo: await upload(r.photo), p_name: r.name || null }) },
+    async approveWork(t, name) { await act('approve_work', { ...which(t), p_name: name || null }) },
+    async sendBack(t, reason, name) { await act('send_back', { ...which(t), p_reason: reason, p_name: name || null }) },
+    async listProblems() { return all<Problem>('get_problems', {}) },
+    async reportProblem(p) { await act('report_problem', { p_text: p.description, p_unit: p.unit_id, p_place: p.place, p_template: p.template_id, p_photo: await upload(p.photo), p_name: p.name || null }) },
+    async solveProblem(id, r) { await act('solve_problem', { p_id: id, p_note: r.note, p_photo: await upload(r.photo), p_name: r.name || null }) },
+    async confirmProblem(id, good, note, name) { await act('confirm_problem', { p_id: id, p_ok: good, p_note: note, p_name: name || null }) },
+    async listAlerts() { return ok(await sb.from('alerts').select('id, ref, title, body, created_at, read_at').order('id', { ascending: false }).limit(50)) },
+    async readAlerts() { ok(await sb.rpc('read_alerts')) },
+    async pushKey() { const { data, error } = await sb.functions.invoke('push', { body: { action: 'key' } }); return error ? null : data?.key ?? null },
+    async savePush(p) { ok(await sb.rpc('save_push', { p_endpoint: p.endpoint, p_p256dh: p.p256dh, p_auth: p.auth })) },
     async taskPhotoUrl(path) { return (await sb.storage.from('task-photos').createSignedUrl(path, 600)).data?.signedUrl ?? null },
     async cleanTaskPhotos() {
       const old = ok(await sb.from('task_checks').select('photo_path').not('photo_path', 'is', null).lt('due', addDays(resortToday(), -90)).limit(200)) as Pick<Task, 'photo_path'>[]
@@ -128,7 +158,7 @@ export function supabaseApi(url: string, anonKey: string): Api {
       ok(await sb.storage.from('task-photos').remove(old.map(o => o.photo_path!)))
       ok(await sb.rpc('forget_old_photos'))
     },
-    async listTaskTemplates() { return ok(await sb.from('task_templates').select('id,team,title,title_ar,frequency,weekday,months,photo_required,asks_level,sort,active').order('team').order('sort').order('id')) },
+    async listTaskTemplates() { return ok(await sb.from('task_templates').select('id,team,place,place_ar,title,title_ar,frequency,weekday,months,photo_required,asks_level,sort,active').order('team').order('sort').order('id')) },
     async saveTaskTemplate({ id, ...t }) {
       ok(id ? await sb.from('task_templates').update(t).eq('id', id) : await sb.from('task_templates').insert(t))
     },

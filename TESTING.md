@@ -40,9 +40,17 @@ Create one test user per role (Admin → Users → Add user), then sign in as ea
 ## Staff
 - [ ] Sees only Tasks and Account; Arabic/English button works
 - [ ] Sees only the tasks of their own team(s), no amounts
-- [ ] Reception sees the names of today's guests, no phone numbers. Cleaning, Kitchen and Maintenance → **must not** see any name
+- [ ] Reception sees today's guests: name, breakfast, extra bed, notes and what is left to pay. **Must not** see a total, a nightly price, a phone number or a Check in button.
+- [ ] Cleaning, Kitchen and Maintenance → **must not** see any name
 - [ ] "Done" on a photo task without a photo → **must fail**
-- [ ] Report a problem → it appears under Staff → "Needs your attention" for the Admin and Manager
+- [ ] Cleaning finishes a unit → Reception, Manager and IT Admin get an alert
+- [ ] Reception taps "Not OK" with a reason → Cleaning sees it and can redo it. Then Reception approves → Manager and IT Admin get an alert
+- [ ] Cleaning finishes another unit and the Manager approves → it is gone from Reception's list
+- [ ] Reception: "I took the payment" → Manager and IT Admin get an alert. Tap it → the booking opens → Record → Check in
+- [ ] Check in a unit whose cleaning isn't approved → a warning appears first
+- [ ] Report a problem → alert to Manager and IT Admin. Maintenance marks it solved → someone confirms → it is in Reports → Problems
+- [ ] Admin → Checklists: add a point under Public restroom → Cleaning sees it
+- [ ] Bell → turn on phone alerts on one iPhone (from the home screen) and one Android, lock the phone, and trigger an alert
 - [ ] Tick a photo task from a real phone → the camera opens, and the Admin can open the photo
 - [ ] Typing `#/clients`, `#/reports` or `#/unit/1` → bounced to Tasks
 

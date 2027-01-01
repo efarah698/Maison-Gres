@@ -9,6 +9,7 @@ import { PageHeader, Stat } from '../components/ui'
 import DateAvailability from '../components/DateAvailability'
 import UnitsCalendar from '../components/UnitsCalendar'
 import { guestsLabel, StaffNote, StayLine, TodaySheet } from '../components/StayInfo'
+import Collections from '../components/Collections'
 import RatesEditor from '../components/RatesEditor'
 import { can } from '../lib/types'
 
@@ -41,6 +42,7 @@ export default function Dashboard() {
         <Stat label="Arrivals tomorrow" value={arrivalsTomorrow.length} />
       </div>
 
+      {can(me?.role, 'edit') && <Collections onChanged={bump} />}
       {!full && <TodaySheet rows={rows} unitName={unitName} t={t} loading={loading} />}
 
       {full && arrivalsToday.length + departuresToday.length > 0 && (

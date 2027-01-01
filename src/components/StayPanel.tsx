@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { useApp } from '../lib/app'
 import { renderTemplate, toWhatsAppNumber, waUrl, type MessageKind } from '../lib/messaging'
 import { can, type ReservationFull } from '../lib/types'
-import { errMsg, fmtDate, fmtDateTime, today } from '../lib/util'
+import { addDays, errMsg, fmtDate, fmtDateTime, money, resortToday, today } from '../lib/util'
+import { groupWork } from '../lib/work'
 
 /** Check in / check out a guest, then send the welcome or goodbye message on WhatsApp in one tap. */
 export default function StayPanel({ r }: { r: ReservationFull }) {
@@ -13,9 +14,22 @@ export default function StayPanel({ r }: { r: ReservationFull }) {
   const [outAt, setOutAt] = useState(r.checked_out_at || null)
   const [msg, setMsg] = useState<{ kind: MessageKind; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [warn, setWarn] = useState(false)
+  const [dirty, setDirty] = useState(false)
   const unit = units.find(u => u.id === r.unit_id)
   const number = r.client?.phone ? toWhatsAppNumber(r.client.phone, settings.country_code || '961') : null
   const t = today()
+  // Is the cleaning of this unit finished and approved? Looks a week back, for a check-out that was never cleaned.
+  useEffect(() => {
+    if (!edit || inAt) return
+    const d = resortToday()
+    api.listTasks(addDays(d, -6), d).then(l => setDirty(groupWork(l.filter(x => x.unit_id === r.unit_id && x.team === 'housekeeping' && x.frequency !== 'stay')).some(w => !w.approved))).catch(() => {})
+  }, [edit, inAt, r.unit_id])
+  const warnings = [
+    r.check_in > t && `This booking starts ${fmtDate(r.check_in)}, not today.`,
+    dirty && 'The cleaning of this unit is not approved yet.',
+    r.balance > 0.005 && `${money(r.balance, settings.currency)} is still unpaid.`,
+  ].filter(Boolean) as string[]
   if (r.status === 'cancelled') return null
 
   const compose = (kind: MessageKind) =>
@@ -32,7 +46,8 @@ export default function StayPanel({ r }: { r: ReservationFull }) {
     } catch (e) { toast(errMsg(e), 'err') } finally { setBusy(false) }
   }
   const checkIn = () => {
-    if (r.check_in > t && !confirm(`This booking starts ${fmtDate(r.check_in)}. Check in early anyway?`)) return
+    if (warnings.length && !warn) return setWarn(true)
+    setWarn(false)
     act({ checked_in_at: new Date().toISOString() }, 'welcome')
   }
   const logSend = () => {
@@ -51,12 +66,19 @@ export default function StayPanel({ r }: { r: ReservationFull }) {
         </div>
         {edit && (
           <div className="flex flex-wrap gap-2">
-            {state === 'none' && <button className="btn-accent" disabled={busy} onClick={checkIn}>Check in</button>}
+            {state === 'none' && !warn && <button className="btn-accent" disabled={busy} onClick={checkIn}>Check in</button>}
             {state === 'in' && <button className="btn-primary" disabled={busy} onClick={() => act({ checked_out_at: new Date().toISOString() }, 'goodbye')}>Check out</button>}
             {state !== 'none' && !msg && <button className="btn-outline" onClick={() => compose(state === 'in' ? 'welcome' : 'goodbye')}>{state === 'in' ? 'Welcome message' : 'Goodbye message'}</button>}
           </div>
         )}
       </div>
+
+      {warn && state === 'none' && (
+        <div className="mt-3 rounded-xl bg-amber-100 text-amber-900 p-3 text-sm space-y-2" role="alert">
+          <ul className="list-disc pl-5">{warnings.map(w => <li key={w}>{w}</li>)}</ul>
+          <div className="flex flex-wrap gap-2"><button className="btn-primary" disabled={busy} onClick={checkIn}>Check in anyway</button><button className="btn-ghost" onClick={() => setWarn(false)}>Not now</button></div>
+        </div>
+      )}
 
       {edit && msg && (
         <div className="mt-3 space-y-2">

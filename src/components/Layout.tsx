@@ -2,6 +2,7 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { api } from '../lib/api'
 import type { DemoApi } from '../lib/demoApi'
 import { useApp } from '../lib/app'
+import Alerts from './Alerts'
 import InstallHint from './InstallHint'
 import { L, TEAM_NAME, useLang } from '../lib/lang'
 import { can, ROLE_LABEL } from '../lib/types'
@@ -56,7 +57,10 @@ export default function Layout() {
                 className={({ isActive }) => `px-3 py-1.5 rounded-lg text-sm ${isActive ? 'bg-sand-100 text-stone-900' : 'hover:bg-white/10'}`}>{i.label}</NavLink>
             ))}
           </nav>
+          <div className="flex items-center gap-2">
+            {(staff || can(role, 'edit')) && <Alerts key={me!.id} />}
           <span className="text-xs bg-white/10 rounded-full px-2.5 py-1 whitespace-nowrap">{staff && me?.teams.length ? me.teams.map(t => TEAM_NAME[lang][t]).join(', ') : role && ROLE_LABEL[role]}</span>
+          </div>
         </div>
       </header>
       <InstallHint />

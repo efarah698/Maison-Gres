@@ -2,73 +2,85 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { useApp } from '../lib/app'
 import { L, setLang, TEAM_NAME, useLang, type Lang } from '../lib/lang'
-import { shrinkPhoto } from '../lib/photo'
-import type { Availability, Task } from '../lib/types'
-import { addDays, errMsg, fmtDate, resortDay, resortToday } from '../lib/util'
+import type { Availability, Problem, ReceptionGuest, Task } from '../lib/types'
+import { addDays, errMsg, fmtDate, money, resortDay, resortToday } from '../lib/util'
+import { isDone, needsCheck, taskKey } from '../lib/work'
 import { Empty, Modal } from '../components/ui'
+import { PhotoInput, useAction, useStaffName } from '../components/TaskBits'
+import { ProblemsPanel, ReportProblem } from '../components/Problems'
+import Review from '../components/Review'
 
-const NAME_KEY = 'mg-staff-name'
-const id = (t: Task) => `${t.template_id}|${t.unit_id}|${t.due}`
 const label = (t: Task, lang: Lang) => (lang === 'ar' && t.title_ar) || t.title
 
-/** What a staff member sees: their own checklist, big buttons, Arabic or English. */
+/** What a staff member sees: their own checklist, big buttons, English or Arabic. Reception also checks the other teams' work. */
 export default function MyTasks() {
   const { me, units, toast } = useApp()
   const [lang] = useLang()
   const s = L[lang]
-  const [tasks, setTasks] = useState<Task[] | null>(null)
+  const [all, setAll] = useState<Task[] | null>(null)
   const [stays, setStays] = useState<Availability[]>([])
-  const [names, setNames] = useState<Record<string, string>>({})
+  const [guestInfo, setGuestInfo] = useState<Record<string, ReceptionGuest>>({})
+  const [problems, setProblems] = useState<Problem[]>([])
   const reception = !!me?.teams.includes('reception')
+  const kitchen = !!me?.teams.includes('kitchen')
   const [open, setOpen] = useState<{ t: Task; kind: 'done' | 'problem' } | null>(null)
+  const [pay, setPay] = useState<{ id: string; unit: string; g: ReceptionGuest } | null>(null)
   const day = resortToday()
 
   const load = useCallback(() => {
-    const d = resortToday()
-    api.listTasks(addDays(d, -6), d).then(setTasks).catch(e => toast(errMsg(e), 'err'))
+    const d = resortToday(), fail = (e: unknown) => toast(errMsg(e), 'err')
+    api.listTasks(addDays(d, -6), d).then(setAll).catch(fail)
+    api.listProblems().then(setProblems).catch(fail)
     api.availability(d, d).then(setStays).catch(() => {})
-    if (reception) api.guestNames().then(setNames).catch(e => toast(errMsg(e), 'err'))
+    if (reception) api.receptionGuests().then(setGuestInfo).catch(fail)
   }, [toast, reception])
   useEffect(() => {
     load()
     const again = () => { if (document.visibilityState === 'visible') load() }
+    const tick = setInterval(again, 60000)
     document.addEventListener('visibilitychange', again)
-    return () => document.removeEventListener('visibilitychange', again)
+    return () => { clearInterval(tick); document.removeEventListener('visibilitychange', again) }
   }, [load])
 
-  const todo = (tasks ?? []).filter(t => t.state === 'todo' || t.state === 'late' || (t.state === 'problem' && t.due === day))
-    .sort((a, b) => (a.unit_id ?? 0) - (b.unit_id ?? 0) || a.due.localeCompare(b.due) || a.sort - b.sort)
-  const left = todo.filter(t => t.state !== 'problem').length
-  const finished = (tasks ?? []).filter(t => (t.state === 'done' && t.due === day) || (t.state === 'done_late' && resortDay(new Date(t.done_at!)) === day))
+  const tasks = (all ?? []).filter(t => me?.teams.includes(t.team))
+  const todo = tasks.filter(t => t.state === 'todo' || t.state === 'late' || t.state === 'redo')
+    .sort((a, b) => (a.unit_id ?? 99) - (b.unit_id ?? 99) || a.place.localeCompare(b.place) || a.due.localeCompare(b.due) || a.sort - b.sort)
+  const finished = tasks.filter(t => (t.state === 'done' && t.due === day) || (t.state === 'done_late' && resortDay(new Date(t.done_at!)) === day))
   const groups = new Map<string, Task[]>()
-  for (const t of todo) { const g = t.unit_id === null ? TEAM_NAME[lang][t.team] : t.unit_name || `Unit ${t.unit_id}`; groups.set(g, [...(groups.get(g) ?? []), t]) }
+  for (const t of todo) { const g = t.unit_name || (t.unit_id !== null ? `Unit ${t.unit_id}` : (lang === 'ar' && t.place_ar) || t.place || TEAM_NAME[lang][t.team]); groups.set(g, [...(groups.get(g) ?? []), t]) }
   const guests = stays.filter(r => r.status === 'confirmed' && r.check_in <= day && day <= r.check_out).sort((a, b) => a.unit_id - b.unit_id)
-
   // Breakfast is for guests who slept here last night: departures count, today's arrivals don't
-  const kitchen = !!me?.teams.includes('kitchen')
   const fed = guests.filter(r => r.breakfast && r.check_in < day)
   const fedTomorrow = guests.filter(r => r.breakfast && r.check_out > day)
+  const unitName = (id: number) => units.find(u => u.id === id)?.name || `Unit ${id}`
+
   const guestList = guests.length > 0 && (
-        <section className="card p-4 mb-4">
-          <h2 className="text-xl font-semibold mb-1">{s.today}</h2>
-          {kitchen && (
-            <dl className="grid grid-cols-2 gap-2 my-2 text-sm">
-              {([[s.thisMorning, fed], [s.tomorrow, fedTomorrow]] as const).map(([l, r]) => (
-                <div key={l} className="bg-amber-100 text-amber-900 rounded-xl px-3 py-2"><dt className="text-xs">{l}</dt><dd className="font-semibold">{s.fed(r.reduce((n, x) => n + x.guests, 0), r.length)}</dd></div>
-              ))}
-            </dl>
-          )}
-          <ul className="divide-y divide-sand-200 text-sm">
-            {guests.map(r => (
-              <li key={r.id} className="py-2.5">
-                <div className="flex justify-between gap-3"><b>{units.find(u => u.id === r.unit_id)?.name || `Unit ${r.unit_id}`}</b>
-                  <span>{r.check_in === day ? s.arriving : r.check_out === day ? s.leaving : s.staying} · {s.guests(r.guests)}{r.breakfast ? ` · ${s.breakfast}` : kitchen ? ` · ${s.noBreakfast}` : ''}</span></div>
-                {names[r.id] && <p dir="auto" className="font-medium break-words">{names[r.id]}</p>}
-                {r.staff_note && <p dir="auto" className="mt-1 text-stone-700/80 break-words">{r.staff_note}</p>}
-              </li>
-            ))}
-          </ul>
-        </section>
+    <section className="card p-4 mb-4">
+      <h2 className="text-xl font-semibold mb-1">{s.today}</h2>
+      {kitchen && (
+        <dl className="grid grid-cols-2 gap-2 my-2 text-sm">
+          {([[s.thisMorning, fed], [s.tomorrow, fedTomorrow]] as const).map(([l, r]) => (
+            <div key={l} className="bg-amber-100 text-amber-900 rounded-xl px-3 py-2"><dt className="text-xs">{l}</dt><dd className="font-semibold">{s.fed(r.reduce((n, x) => n + x.guests, 0), r.length)}</dd></div>
+          ))}
+        </dl>
+      )}
+      <ul className="divide-y divide-sand-200 text-sm">
+        {guests.map(r => {
+          const g = guestInfo[r.id], left = g ? g.remaining - g.waiting : 0
+          return (
+            <li key={r.id} className="py-2.5 space-y-1">
+              <div className="flex justify-between gap-3"><b>{unitName(r.unit_id)}</b><span className={`badge shrink-0 ${r.check_in === day ? 'bg-emerald-100 text-emerald-800' : r.check_out === day ? 'bg-clay-500 text-white' : 'bg-sand-200 text-stone-700'}`}>{r.check_in === day ? s.arriving : r.check_out === day ? s.leaving : s.staying}</span></div>
+              {g && <p dir="auto" className="font-medium break-words">{g.guest_name}</p>}
+              <div className="text-stone-700/80">{s.guests(r.guests)}{r.breakfast ? ` · ${s.breakfast}` : kitchen || reception ? ` · ${s.noBreakfast}` : ''}{g && ` · ${s.extraBeds(g.extra_beds)}`}</div>
+              {r.staff_note && <p dir="auto" className="bg-sand-100 rounded-lg px-2.5 py-1.5 break-words">{r.staff_note}</p>}
+              {g && g.waiting > 0 && <p className="text-amber-900 bg-amber-100 rounded-lg px-2.5 py-1.5">{s.collected}: <b>{money(g.waiting, g.currency)}</b></p>}
+              {g && left > 0.005 && <div className="flex items-center justify-between gap-3 pt-1"><span className="text-red-700">{s.toPay}: <b className="tabular-nums">{money(left, g.currency)}</b></span><button className="btn-outline" onClick={() => setPay({ id: r.id, unit: unitName(r.unit_id), g })}>{s.takeMoney}</button></div>}
+              {g && g.remaining <= 0.005 && <p className="text-emerald-800">{s.paid}</p>}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 
   return (
@@ -76,30 +88,31 @@ export default function MyTasks() {
       <div className="flex items-start justify-between gap-3 mb-4">
         <div>
           <h1 className="text-3xl font-semibold leading-tight">{s.hello} {me?.full_name.split(' ')[0]}</h1>
-          <p className="text-sm text-stone-700/70 mt-1">{new Date(day + 'T12:00').toLocaleDateString(lang === 'ar' ? 'ar-LB' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}{tasks && ` · ${s.left(left)}`}</p>
+          <p className="text-sm text-stone-700/70 mt-1">{new Date(day + 'T12:00').toLocaleDateString(lang === 'ar' ? 'ar-LB' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}{all && ` · ${s.left(todo.length)}`}</p>
         </div>
         <button className="btn-outline shrink-0" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}>{lang === 'ar' ? 'English' : 'عربي'}</button>
       </div>
 
       {me?.teams.length === 0 && <div className="card p-4 mb-4 text-sm">{s.noTeam}</div>}
+      {reception && all && <Review tasks={all} lang={lang} onChanged={load} />}
       {(kitchen || reception) && guestList}
-      {tasks && todo.length === 0 && me?.teams.length !== 0 && <div className="card mb-4"><Empty>{s.empty}</Empty></div>}
+      {all && todo.length === 0 && me?.teams.length !== 0 && <div className="card mb-4"><Empty>{s.empty}</Empty></div>}
 
       {[...groups].map(([g, list]) => (
         <section key={g} className="card p-4 mb-4">
           <h2 className="text-xl font-semibold mb-1">{g}</h2>
           <ul className="divide-y divide-sand-200">
             {list.map(t => (
-              <li key={id(t)} className="py-3">
+              <li key={taskKey(t)} className="py-3">
                 <div className="font-medium">{label(t, lang)}</div>
                 <div className="flex flex-wrap gap-2 mt-1">
                   {t.state === 'late' && <span className="badge bg-red-100 text-red-800">{s.late} · {s.since} {fmtDate(t.due)}</span>}
-                  {t.state === 'problem' && <span className="badge bg-amber-100 text-amber-900">{s.problem}: {t.note}</span>}
                   {t.photo_required && <span className="badge bg-sand-200 text-stone-700">{s.photo}</span>}
                 </div>
+                {t.state === 'redo' && <p dir="auto" className="mt-1 text-sm bg-red-100 text-red-800 rounded-lg px-2.5 py-1.5 break-words"><b>{s.redo}:</b> {t.note}</p>}
                 <div className="flex gap-2 mt-3">
                   <button className="btn-accent flex-1 !min-h-[48px] !text-base" onClick={() => setOpen({ t, kind: 'done' })}>✓ {s.done}</button>
-                  {t.state !== 'problem' && <button className="btn-outline !min-h-[48px]" onClick={() => setOpen({ t, kind: 'problem' })}>{s.problem}</button>}
+                  <button className="btn-outline !min-h-[48px]" onClick={() => setOpen({ t, kind: 'problem' })}>{s.problem}</button>
                 </div>
               </li>
             ))}
@@ -107,63 +120,77 @@ export default function MyTasks() {
         </section>
       ))}
 
+      <ProblemsPanel problems={problems} lang={lang} onChanged={load} />
       {!kitchen && !reception && guestList}
 
       {finished.length > 0 && (
         <details className="card p-4 mb-4 text-sm">
           <summary className="cursor-pointer font-medium">{s.finished} ({finished.length})</summary>
-          <ul className="mt-2 space-y-1.5">{finished.map(t => <li key={id(t)}>✓ {t.unit_name && <b>{t.unit_name}: </b>}{label(t, lang)}</li>)}</ul>
+          <ul className="mt-2 space-y-1.5">{finished.map(t => <li key={taskKey(t)}>✓ {(t.unit_name || t.place) && <b>{t.unit_name || (lang === 'ar' && t.place_ar) || t.place}: </b>}{label(t, lang)}
+            {needsCheck(t) && <span className={`block text-xs ${t.approved_at ? 'text-emerald-800' : 'text-stone-700/60'}`}>{t.approved_at ? `${s.approvedBy} ${t.approved_by_name}` : s.waitingCheck}</span>}</li>)}</ul>
         </details>
       )}
 
-      {open && <Report {...open} lang={lang} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); toast(s.saved); load() }} />}
+      {open?.kind === 'done' && <Tick t={open.t} lang={lang} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); toast(s.saved); load() }} />}
+      {open?.kind === 'problem' && <ReportProblem task={open.t} lang={lang} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); load() }} />}
+      {pay && <Collect {...pay} lang={lang} onClose={() => setPay(null)} onSaved={() => { setPay(null); toast(s.saved); load() }} />}
     </div>
   )
 }
 
-function Report({ t, kind, lang, onClose, onSaved }: { t: Task; kind: 'done' | 'problem'; lang: Lang; onClose(): void; onSaved(): void }) {
-  const { me, toast } = useApp()
+function Tick({ t, lang, onClose, onSaved }: { t: Task; lang: Lang; onClose(): void; onSaved(): void }) {
+  const { toast } = useApp()
   const s = L[lang]
-  const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null)
+  const who = useStaffName()
+  const { busy, run } = useAction()
+  const [photo, setPhoto] = useState<Blob | null>(null)
   const [level, setLevel] = useState('')
   const [note, setNote] = useState('')
-  const [name, setName] = useState(() => { try { return localStorage.getItem(NAME_KEY) ?? '' } catch { return '' } })
-  const [busy, setBusy] = useState(false)
-  const done = kind === 'done'
-  const must = done && t.photo_required
-
-  async function pick(f?: File) {
-    if (!f) return
-    setBusy(true)
-    try { const blob = await shrinkPhoto(f); if (photo) URL.revokeObjectURL(photo.url); setPhoto({ blob, url: URL.createObjectURL(blob) }) }
-    catch { toast(s.badPhoto, 'err') } finally { setBusy(false) }
-  }
-  async function send(e: React.FormEvent) {
+  const send = (e: React.FormEvent) => {
     e.preventDefault()
     const n = level.trim() === '' ? null : Number(level)
-    if (me?.shared_login && !name.trim()) return toast(s.needName, 'err')
-    if (must && !photo) return toast(s.needPhoto, 'err')
-    if (done && t.asks_level && (n === null || !Number.isInteger(n) || n < 0 || n > 100)) return toast(s.needLevel, 'err')
-    if (!done && !note.trim()) return toast(s.needNote, 'err')
-    setBusy(true)
-    try {
-      if (me?.shared_login) try { localStorage.setItem(NAME_KEY, name.trim()) } catch { /* private mode */ }
-      await api.completeTask(t, { status: kind, note, level: done && t.asks_level ? n : null, photo: photo?.blob ?? null, name: me?.shared_login ? name.trim() : '' })
-      onSaved()
-    } catch (err) { toast(errMsg(err), 'err'); setBusy(false) }
+    if (who.missing) return toast(s.needName, 'err')
+    if (t.photo_required && !photo) return toast(s.needPhoto, 'err')
+    if (t.asks_level && (n === null || !Number.isInteger(n) || n < 0 || n > 100)) return toast(s.needLevel, 'err')
+    run(() => api.completeTask(t, { note, level: t.asks_level ? n : null, photo, name: who.name }), onSaved)
   }
   return (
-    <Modal title={done ? s.markDone : s.report} onClose={onClose}>
+    <Modal title={s.markDone} onClose={onClose}>
       <form onSubmit={send} className="space-y-4">
         <p className="font-medium">{t.unit_name && `${t.unit_name}: `}{label(t, lang)}</p>
-        {me?.shared_login && <label className="block"><span className="label">{s.yourName}</span><input className="input" maxLength={60} value={name} onChange={e => setName(e.target.value)} /></label>}
-        {photo && <img src={photo.url} alt="" className="w-full max-h-64 object-contain rounded-xl bg-sand-100" />}
-        <label className={`${must && !photo ? 'btn-accent' : 'btn-outline'} w-full cursor-pointer`}>
-          {photo ? s.retake : must ? s.takePhoto : s.addPhoto}
-          <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={e => pick(e.target.files?.[0])} />
-        </label>
-        {done && t.asks_level && <label className="block"><span className="label">{s.level}</span><input className="input" type="number" inputMode="numeric" min={0} max={100} value={level} onChange={e => setLevel(e.target.value)} /></label>}
-        <label className="block"><span className="label">{done ? s.note : s.whatsWrong}</span><textarea className="input" dir="auto" rows={done ? 2 : 3} maxLength={500} value={note} onChange={e => setNote(e.target.value)} /></label>
+        {who.field(lang)}
+        <PhotoInput photo={photo} onPhoto={setPhoto} must={t.photo_required} lang={lang} />
+        {t.asks_level && <label className="block"><span className="label">{s.level}</span><input className="input" type="number" inputMode="numeric" min={0} max={100} value={level} onChange={e => setLevel(e.target.value)} /></label>}
+        <label className="block"><span className="label">{s.note}</span><textarea className="input" dir="auto" rows={2} maxLength={500} value={note} onChange={e => setNote(e.target.value)} /></label>
+        <div className="flex gap-2"><button className="btn-primary flex-1 !min-h-[48px]" disabled={busy}>{busy ? s.sending : s.send}</button><button type="button" className="btn-ghost" onClick={onClose}>{s.cancel}</button></div>
+      </form>
+    </Modal>
+  )
+}
+
+function Collect({ id, unit, g, lang, onClose, onSaved }: { id: string; unit: string; g: ReceptionGuest; lang: Lang; onClose(): void; onSaved(): void }) {
+  const { toast } = useApp()
+  const s = L[lang]
+  const who = useStaffName()
+  const { busy, run } = useAction()
+  const left = Math.round((g.remaining - g.waiting) * 100) / 100
+  const [amount, setAmount] = useState(String(left))
+  const [note, setNote] = useState('')
+  const send = (e: React.FormEvent) => {
+    e.preventDefault()
+    const n = Number(amount)
+    if (who.missing) return toast(s.needName, 'err')
+    if (!(n > 0) || n > left) return toast(s.badAmount, 'err')
+    run(() => api.reportCollected(id, n, note, who.name), onSaved)
+  }
+  return (
+    <Modal title={s.takeMoney} onClose={onClose}>
+      <form onSubmit={send} className="space-y-4">
+        <p className="font-medium">{unit}: {g.guest_name}</p>
+        {who.field(lang)}
+        <label className="block"><span className="label">{s.amount} ({g.currency})</span><input className="input" type="number" inputMode="decimal" step="0.01" min={0} max={left} value={amount} onChange={e => setAmount(e.target.value)} /></label>
+        <label className="block"><span className="label">{s.note}</span><input className="input" dir="auto" maxLength={200} value={note} onChange={e => setNote(e.target.value)} /></label>
+        <p className="text-sm text-stone-700/70">{s.moneyHint}</p>
         <div className="flex gap-2"><button className="btn-primary flex-1 !min-h-[48px]" disabled={busy}>{busy ? s.sending : s.send}</button><button type="button" className="btn-ghost" onClick={onClose}>{s.cancel}</button></div>
       </form>
     </Modal>

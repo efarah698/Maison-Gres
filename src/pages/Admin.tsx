@@ -4,14 +4,15 @@ import { useApp } from '../lib/app'
 import { can, ROLE_LABEL, TEAM_LABEL, TEAMS, type AuditEntry, type Profile, type Role, type Team, type Unit } from '../lib/types'
 import { download, errMsg, fmtDateTime } from '../lib/util'
 import { Field, Modal, PageHeader } from '../components/ui'
+import TaskTemplates from '../components/TaskTemplates'
 import { DEFAULT_TEMPLATES, PLACEHOLDERS, toWhatsAppNumber } from '../lib/messaging'
 
-type Tab = 'users' | 'units' | 'audit' | 'settings'
+type Tab = 'users' | 'units' | 'checklists' | 'audit' | 'settings'
 
 export default function Admin() {
   const { me } = useApp()
   const isAdmin = can(me?.role, 'admin')
-  const tabs: [Tab, string][] = isAdmin ? [['users', 'Users & roles'], ['units', 'Units'], ['audit', 'Audit log'], ['settings', 'Settings & backup']] : [['audit', 'Audit log']]
+  const tabs: [Tab, string][] = isAdmin ? [['users', 'Users & roles'], ['units', 'Units'], ['checklists', 'Checklists'], ['audit', 'Audit log'], ['settings', 'Settings & backup']] : [['audit', 'Audit log']]
   const [tab, setTab] = useState<Tab>(tabs[0][0])
   return (
     <div>
@@ -23,6 +24,7 @@ export default function Admin() {
       )}
       {tab === 'users' && <Users />}
       {tab === 'units' && <Units />}
+      {tab === 'checklists' && <TaskTemplates onSaved={() => {}} />}
       {tab === 'audit' && <Audit />}
       {tab === 'settings' && <SettingsTab />}
     </div>
@@ -30,11 +32,11 @@ export default function Admin() {
 }
 
 const ROLE_HELP: Record<Role, string> = {
-  admin: 'Everything, including users, units and settings.',
+  admin: 'Everything the Manager can do, with the same alerts, plus users, units and settings.',
   manager: 'Bookings, clients, payments and reports.',
   auditor: 'Read-only: all data, financials and the audit log.',
   viewer: 'Occupied units, number of guests, breakfast and staff notes. No names, no money.',
-  staff: 'Only their own checklists, plus guest numbers, breakfast and staff notes for today. No money. Only the Reception team sees guest names.',
+  staff: 'Only their own checklists, plus guest numbers, breakfast and staff notes for today. No money. Only the Reception team sees guest names and what is left to pay.',
 }
 
 function TeamPicker({ teams, shared, onChange }: { teams: Team[]; shared: boolean; onChange(teams: Team[], shared: boolean): void }) {
@@ -184,7 +186,7 @@ function Audit() {
     <div>
       <div className="flex flex-wrap gap-2 items-center mb-3">
         <select className="input !w-auto" value={table} onChange={e => setTable(e.target.value)}>
-          <option value="">All tables</option>{['reservations', 'payments', 'clients', 'units', 'profiles', 'settings', 'task_checks', 'task_templates'].map(t => <option key={t}>{t}</option>)}
+          <option value="">All tables</option>{['reservations', 'payments', 'clients', 'units', 'profiles', 'settings', 'task_checks', 'task_templates', 'problems', 'collections'].map(t => <option key={t}>{t}</option>)}
         </select>
         <span className="text-xs text-stone-700/60">Written by the database itself. Nobody, including the IT Admin, can edit or delete entries from the app.</span>
       </div>
