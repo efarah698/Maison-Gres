@@ -32,8 +32,10 @@ export default function Review({ tasks, lang, onChanged }: { tasks: Task[]; lang
 }
 
 function Check({ w, lang, onClose, onChanged }: { w: Work; lang: Lang; onClose(): void; onChanged(): void }) {
-  const { toast } = useApp()
+  const { me, toast } = useApp()
   const s = L[lang]
+  // Someone in two teams can't approve their own work. The database refuses it too.
+  const own = me?.role === 'staff' && w.tasks.some(t => t.done_by_me && !t.approved_at)
   const who = useStaffName()
   const { busy, run } = useAction()
   const [bad, setBad] = useState<string | null>(null)
@@ -53,7 +55,8 @@ function Check({ w, lang, onClose, onChanged }: { w: Work; lang: Lang; onClose()
             {bad === taskKey(t) && <Reason label={s.whyNot} send={s.sendBack} busy={busy} lang={lang} onCancel={() => setBad(null)} onSend={r => go(() => api.sendBack(t, r, who.name), s.sentBack)} />}
           </li>
         ))}</ul>
-        {!bad && <button className="btn-primary w-full !min-h-[52px] !text-base" disabled={busy} onClick={() => go(() => api.approveWork(w.first, who.name), s.approved)}>✓ {s.approve}</button>}
+        {!bad && own && <p className="rounded-xl bg-amber-100 text-amber-900 p-3 text-sm">{s.ownWork}</p>}
+        {!bad && !own && <button className="btn-primary w-full !min-h-[52px] !text-base" disabled={busy} onClick={() => go(() => api.approveWork(w.first, who.name), s.approved)}>✓ {s.approve}</button>}
       </div>
     </Modal>
   )

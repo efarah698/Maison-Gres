@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Api } from './api'
-import type { Availability, Client, Collection, Payment, Problem, ReceptionGuest, ReservationFull, Task, Unit } from './types'
+import type { ImportResult, AccountEntry, Business, Laundry, StockItem, StockMove, Availability, Client, Collection, Payment, Problem, ReceptionGuest, ReservationFull, Task, Unit } from './types'
 import { addDays, DEFAULT_EXTRA_BED_RATE, enrich, resortToday } from './util'
 import { forgetPush } from './push'
 import { DEFAULT_TEMPLATES } from './messaging'
@@ -19,17 +19,26 @@ export function supabaseApi(url: string, anonKey: string): Api {
       if (page.length < 1000) return out
     }
   }
+  /** The same for a table: give the query, page by page. */
+  async function pages<T>(query: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
+    const out: T[] = []
+    for (;;) {
+      const page = ok(await query(out.length, out.length + 999)) as T[]
+      out.push(...page)
+      if (page.length < 1000) return out
+    }
+  }
   /** Do something that may alert other people, then have the server send the phone alerts. Those must never block or fail the action. */
   async function act(fn: string, args: Record<string, unknown>) {
     ok(await sb.rpc(fn, args))
     sb.functions.invoke('push', { body: { action: 'send' } }).catch(() => {})
   }
-  async function upload(photo: Blob | null) {
+  async function upload(photo: Blob | null, bucket = 'task-photos') {
     if (!photo) return null
     const { data: { session } } = await sb.auth.getSession()
     if (!session) throw new Error('Not signed in')
     const path = `${session.user.id}/${crypto.randomUUID()}.jpg`
-    ok(await sb.storage.from('task-photos').upload(path, photo, { contentType: 'image/jpeg' }))
+    ok(await sb.storage.from(bucket).upload(path, photo, { contentType: 'image/jpeg' }))
     return path
   }
   const which = (t: Task) => ({ p_template: t.template_id, p_unit: t.unit_id, p_due: t.due })
@@ -60,16 +69,16 @@ export function supabaseApi(url: string, anonKey: string): Api {
       // select('*') + defaults keeps the app working even before migration 0005 is run
       // Viewers can't read this table (it holds a price), so they get no row and ask for the resort name only
       const s = ok(await sb.from('settings').select('*').eq('id', 1).maybeSingle())
-        ?? { resort_name: ok(await sb.rpc('get_resort_name')) ?? 'Maison Gres', currency: 'USD' }
-      return { country_code: '961', welcome_template: DEFAULT_TEMPLATES.welcome, goodbye_template: DEFAULT_TEMPLATES.goodbye, ...s, extra_bed_rate: Number(s.extra_bed_rate ?? DEFAULT_EXTRA_BED_RATE) }
+        ?? { resort_name: ok(await sb.rpc('get_resort_name')) ?? 'Maison Gres', currency: 'USD', ...((await sb.rpc('get_office_settings')).data?.[0] ?? {}) }
+      return { country_code: '961', receipt_required: true, welcome_template: DEFAULT_TEMPLATES.welcome, goodbye_template: DEFAULT_TEMPLATES.goodbye, ...s, extra_bed_rate: Number(s.extra_bed_rate ?? DEFAULT_EXTRA_BED_RATE) }
     },
-    async saveSettings({ resort_name, currency, country_code, welcome_template, goodbye_template, extra_bed_rate }) {
-      ok(await sb.from('settings').update({ resort_name, currency, country_code, welcome_template, goodbye_template, extra_bed_rate }).eq('id', 1))
+    async saveSettings({ resort_name, currency, country_code, welcome_template, goodbye_template, extra_bed_rate, receipt_required }) {
+      ok(await sb.from('settings').update({ resort_name, currency, country_code, welcome_template, goodbye_template, extra_bed_rate, receipt_required }).eq('id', 1))
     },
     async listUnits() {
       let rows = ok(await sb.from('units').select('*').order('id'))
       if (!rows.length) rows = ok(await sb.rpc('get_units_basic')) // Viewer: same units, without the rates
-      return rows.map((u: Unit) => ({ ...u, nightly_rate: Number(u.nightly_rate ?? 0) }))
+      return rows.map((u: Unit) => ({ ...u, nightly_rate: Number(u.nightly_rate ?? 0), business: u.business ?? 'gres' }))
     },
     async saveUnit(u) { ok(await sb.from('units').upsert(u)) },
     async setUnitRate(unitId, rate) { ok(await sb.rpc('set_unit_rate', { p_unit: unitId, p_rate: rate })) },
@@ -122,7 +131,7 @@ export function supabaseApi(url: string, anonKey: string): Api {
       return ok(await sb.from('audit_log').select('*').order('created_at', { ascending: false }).limit(limit))
     },
     async exportAll() {
-      const tables = ['units', 'clients', 'reservations', 'payments', 'settings', 'guest_messages', 'profiles', 'task_templates', 'task_checks', 'problems', 'collections', 'audit_log'] as const
+      const tables = ['units', 'clients', 'reservations', 'payments', 'settings', 'guest_messages', 'profiles', 'task_templates', 'task_checks', 'problems', 'collections', 'account_categories', 'account_entries', 'stock_items', 'stock_moves', 'linen_items', 'laundry_batches', 'laundry_lines', 'audit_log'] as const
       const res = await Promise.all(tables.map(t => sb.from(t).select('*')))
       return { exported_at: new Date().toISOString(), ...Object.fromEntries(tables.map((t, i) => [t, ok(res[i])])) }
     },
@@ -163,6 +172,60 @@ export function supabaseApi(url: string, anonKey: string): Api {
     async saveTaskTemplate({ id, ...t }) {
       ok(id ? await sb.from('task_templates').update(t).eq('id', id) : await sb.from('task_templates').insert(t))
     },
+
+    async listEntries(from, to) {
+      const rows = await pages<AccountEntry>((a, b) => sb.from('account_entries').select('*').gte('day', from).lte('day', to).order('day', { ascending: false }).order('created_at', { ascending: false }).order('id').range(a, b))
+      return rows.map(e => ({ ...e, amount: Number(e.amount) }))
+    },
+    async bookingIncome(from, to) {
+      const rows = await pages<{ amount: number; r: { u: { business: Business } } }>((a, b) => sb.from('payments').select('amount, r:reservations(u:units(business))').gte('paid_at', from).lte('paid_at', to).order('id').range(a, b))
+      const out: Record<Business, number> = { gres: 0, orea: 0 }
+      for (const p of rows) out[p.r.u.business] += Number(p.amount)
+      return out
+    },
+    async addEntry(e) { ok(await sb.rpc('add_entry', { p_business: e.business, p_kind: e.kind, p_category: e.category_id, p_amount: e.amount, p_day: e.day, p_note: e.note, p_photo: await upload(e.photo, 'receipts'), p_name: e.name || null })) },
+    async cancelEntry(id, reason, name) { ok(await sb.rpc('cancel_entry', { p_id: id, p_reason: reason, p_name: name || null })) },
+    async receiptUrl(path) { return (await sb.storage.from('receipts').createSignedUrl(path, 600)).data?.signedUrl ?? null },
+    async listCategories() { return ok(await sb.from('account_categories').select('*').order('id')) },
+    async saveCategory({ id, kind, name, name_ar, kitchen, active }) {
+      const row = { name, name_ar, kitchen, active }
+      ok(id ? await sb.from('account_categories').update(row).eq('id', id) : await sb.from('account_categories').insert({ kind, ...row }))
+    },
+    async listStock() {
+      const rows = ok(await sb.from('stock_items').select('*').order('category').order('name')) as StockItem[]
+      return rows.map(i => ({ ...i, qty: Number(i.qty), minimum: Number(i.minimum) }))
+    },
+    async saveStockItem({ id, team, name, name_ar, category, measure, minimum, active }) {
+      const row = { team, name, name_ar, category, measure, minimum, active }
+      ok(id ? await sb.from('stock_items').update(row).eq('id', id) : await sb.from('stock_items').insert(row))
+    },
+    async importStock(team, day, rows, save) {
+      const list = rows.map(({ name, name_ar, category, measure, minimum, qty }) => ({ name, name_ar, category, measure, minimum, qty }))
+      const out: ImportResult[] = []
+      for (let i = 0; i < list.length; i += 1000) { // one answer holds 1000 rows at most
+        const part = ok(await sb.rpc('import_stock', { p_team: team, p_day: day, p_rows: list.slice(i, i + 1000), p_save: save })) as ImportResult[]
+        out.push(...part.map(r => ({ ...r, n: r.n + i, had: r.had == null ? null : Number(r.had) })))
+      }
+      return out
+    },
+    async listMoves(itemId) {
+      const rows = ok(await sb.from('stock_moves').select('*').eq('item_id', itemId).order('id', { ascending: false }).limit(50)) as StockMove[]
+      return rows.map(m => ({ ...m, change: Number(m.change), balance: Number(m.balance) }))
+    },
+    async moveStock(itemId, kind, qty, note, name) { await act('move_stock', { p_item: itemId, p_kind: kind, p_qty: qty, p_note: note, p_name: name || null }) },
+    async listLaundry() {
+      const q = () => sb.from('laundry_batches').select('*, lines:laundry_lines(item_id, sent, returned)').order('sent_at', { ascending: false })
+      const [open, closed] = await Promise.all([q().eq('status', 'out'), q().neq('status', 'out').limit(100)])
+      return [...ok(open), ...ok(closed)] as Laundry[]
+    },
+    async listLinen() { return ok(await sb.from('linen_items').select('*').order('id')) },
+    async saveLinen({ id, name, name_ar, active }) {
+      const row = { name, name_ar, active }
+      ok(id ? await sb.from('linen_items').update(row).eq('id', id) : await sb.from('linen_items').insert(row))
+    },
+    async sendLaundry(l) { ok(await sb.rpc('send_laundry', { p_lines: l.lines, p_unit: l.unit_id, p_note: l.note, p_name: l.name || null })) },
+    async receiveLaundry(id, r) { await act('receive_laundry', { p_batch: id, p_lines: r.lines, p_close: r.close, p_note: r.note, p_name: r.name || null }) },
+    async cancelLaundry(id, name) { ok(await sb.rpc('cancel_laundry', { p_batch: id, p_name: name || null })) },
 
     async getFeedUrl() {
       const { data: { session } } = await sb.auth.getSession()

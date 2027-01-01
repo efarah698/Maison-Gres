@@ -92,6 +92,7 @@ export function buildICS(events: IcsEvent[], calName = 'Maison Gres') {
 export const errMsg = (e: unknown) => {
   const m = (e as { message?: string; code?: string })
   if (m?.code === '23P01' || /no_overlap|exclusion/i.test(m?.message || '')) return 'This unit is already booked for some of those dates.'
+  if (m?.code === '23505' && /stock_items_once/.test(m?.message || '')) return 'This item is already on the list.'
   if (m?.code === '42501' || /row-level security|permission denied/i.test(m?.message || '')) return 'Your role is not allowed to do that.'
   return m?.message || String(e)
 }

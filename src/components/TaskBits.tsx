@@ -38,9 +38,9 @@ export function PhotoInput({ photo, onPhoto, must, lang }: { photo: Blob | null;
   </>
 }
 
-export function TaskPhoto({ path, lang }: { path: string | null; lang: Lang }) {
+export function TaskPhoto({ path, lang, load = api.taskPhotoUrl }: { path: string | null; lang: Lang; load?(path: string): Promise<string | null> }) {
   const [url, setUrl] = useState<string | null | undefined>(undefined)
-  useEffect(() => { if (path) api.taskPhotoUrl(path).then(setUrl).catch(() => setUrl(null)) }, [path])
+  useEffect(() => { if (path) load(path).then(setUrl).catch(() => setUrl(null)) }, [path, load])
   if (!path) return null
   return url ? <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={L[lang].openPhoto} className="w-full max-h-80 object-contain rounded-xl bg-sand-100" /></a>
     : <p className="text-sm text-stone-700/60">{url === undefined ? '…' : L[lang].photoGone}</p>

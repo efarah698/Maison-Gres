@@ -38,7 +38,7 @@ export default function Alerts() {
   const unread = list.filter(a => !a.read_at).length
   // Mark as read on closing, so the new ones stay highlighted while the list is open
   const close = () => { setOpen(false); if (unread) api.readAlerts().then(load).catch(() => {}) }
-  const go = (a: Alert) => { close(); nav(a.ref.startsWith('money|') && boss ? `/?booking=${a.ref.slice(6)}` : boss ? '/staff' : '/') }
+  const go = (a: Alert) => { close(); nav(/^(stock|laundry)\|/.test(a.ref) ? `/office/${a.ref.split('|')[0]}` : a.ref.startsWith('money|') && boss ? `/?booking=${a.ref.slice(6)}` : boss ? '/staff' : '/') }
   async function turnOn() {
     setBusy(true)
     try { await turnOnPush(); setPush('on'); toast('Alerts are on') } catch (e) { toast(errMsg(e), 'err'); pushState().then(setPush) } finally { setBusy(false) }

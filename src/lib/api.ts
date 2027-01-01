@@ -1,4 +1,4 @@
-import type { Alert, Collection, NewProblem, Problem, ReceptionGuest, GuestMessage, AuditEntry, Availability, Client, Me, Payment, Profile, Reservation, ReservationFull, Role, Settings, Task, TaskReport, TaskTemplate, Team, Unit, UnitNote } from './types'
+import type { ImportResult, StockRow, StockTeam, Business, AccountCategory, AccountEntry, Laundry, LinenItem, MoveKind, NewEntry, StockItem, StockMove, Alert, Collection, NewProblem, Problem, ReceptionGuest, GuestMessage, AuditEntry, Availability, Client, Me, Payment, Profile, Reservation, ReservationFull, Role, Settings, Task, TaskReport, TaskTemplate, Team, Unit, UnitNote } from './types'
 import { supabaseApi } from './supabaseApi'
 import { demoApi } from './demoApi'
 
@@ -73,6 +73,33 @@ export interface Api {
   cleanTaskPhotos(): Promise<void>
   listTaskTemplates(): Promise<TaskTemplate[]>
   saveTaskTemplate(t: Omit<TaskTemplate, 'id'> & { id?: number }): Promise<void>
+
+  /** Income and expenses between two days. The kitchen gets only the expenses the kitchen added. */
+  listEntries(from: string, to: string): Promise<AccountEntry[]>
+  /** What guests paid between two days, refunds deducted, by the business of the unit. Admin, Manager, Auditor only. */
+  bookingIncome(from: string, to: string): Promise<Record<Business, number>>
+  addEntry(e: NewEntry): Promise<void>
+  cancelEntry(id: string, reason: string, name: string): Promise<void>
+  receiptUrl(path: string): Promise<string | null>
+  listCategories(): Promise<AccountCategory[]>
+  saveCategory(c: Omit<AccountCategory, 'id'> & { id?: number }): Promise<void>
+  listStock(): Promise<StockItem[]>
+  /** The quantity is never saved here: it changes only through moveStock. */
+  saveStockItem(i: Omit<StockItem, 'id' | 'qty' | 'counted_on'> & { id?: number }): Promise<void>
+  /** An inventory, or one new item with its quantity. save = false only says what would happen. Admin and Manager. */
+  importStock(team: StockTeam, day: string, rows: StockRow[], save: boolean): Promise<ImportResult[]>
+  /** Latest first. */
+  listMoves(itemId: number): Promise<StockMove[]>
+  /** in = bought, out = used, count = the quantity really there now. */
+  moveStock(itemId: number, kind: MoveKind, qty: number, note: string, name: string): Promise<void>
+  /** Everything not back yet, and the last 100 finished ones. */
+  listLaundry(): Promise<Laundry[]>
+  listLinen(): Promise<LinenItem[]>
+  saveLinen(i: Omit<LinenItem, 'id'> & { id?: number }): Promise<void>
+  sendLaundry(l: { unit_id: number | null; note: string; lines: { item: number; qty: number }[]; name: string }): Promise<void>
+  /** close = nothing more is coming, the rest is missing. */
+  receiveLaundry(id: string, r: { lines: { item: number; qty: number }[]; close: boolean; note: string; name: string }): Promise<void>
+  cancelLaundry(id: string, name: string): Promise<void>
 
   getFeedUrl(): Promise<string | null>
   rotateFeed(): Promise<string>

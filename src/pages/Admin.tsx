@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { useApp } from '../lib/app'
-import { can, ROLE_LABEL, TEAM_LABEL, TEAMS, type AuditEntry, type Profile, type Role, type Team, type Unit } from '../lib/types'
+import { BUSINESS_LABEL, BUSINESSES, can, ROLE_LABEL, TEAM_LABEL, TEAMS, type AuditEntry, type Business, type Profile, type Role, type Team, type Unit } from '../lib/types'
 import { download, errMsg, fmtDateTime } from '../lib/util'
 import { Field, Modal, PageHeader } from '../components/ui'
 import TaskTemplates from '../components/TaskTemplates'
@@ -33,10 +33,10 @@ export default function Admin() {
 
 const ROLE_HELP: Record<Role, string> = {
   admin: 'Everything the Manager can do, with the same alerts, plus users, units and settings.',
-  manager: 'Bookings, clients, payments and reports.',
+  manager: 'Bookings, clients, payments, reports, staff, accounting, stock and laundry.',
   auditor: 'Read-only: all data, financials and the audit log.',
   viewer: 'Occupied units, number of guests, breakfast and staff notes. No names, no money.',
-  staff: 'Only their own checklists, nothing else for Maintenance. Cleaning also sees the notes per unit, Kitchen the breakfast list. Only Reception sees guest names and what is left to pay.',
+  staff: 'Only their own checklists, nothing else for Maintenance. Cleaning also sees the notes per unit, Kitchen the breakfast list and its stock, and it enters the expenses (never income or profit). Reception also does laundry and its stock, and is the only team that sees guest names and what is left to pay.',
 }
 
 function TeamPicker({ teams, shared, onChange }: { teams: Team[]; shared: boolean; onChange(teams: Team[], shared: boolean): void }) {
@@ -150,7 +150,7 @@ function Units() {
       {units.map(u => (
         <button key={u.id} onClick={() => setEdit({ ...u })} className={`card p-4 text-left hover:shadow-md ${!u.active ? 'opacity-60' : ''}`}>
           <div className="font-serif text-xl">{u.name}</div>
-          <div className="text-xs text-stone-700/70">{u.description} · sleeps {u.capacity} · {u.nightly_rate} {settings.currency}/night{!u.active && ' · inactive'}</div>
+          <div className="text-xs text-stone-700/70">{u.description} · sleeps {u.capacity} · {u.nightly_rate} {settings.currency}/night · {BUSINESS_LABEL[u.business]}{!u.active && ' · inactive'}</div>
         </button>
       ))}
       {edit && (
@@ -162,6 +162,7 @@ function Units() {
               <Field label="Sleeps"><input type="number" min={1} className="input" value={edit.capacity} onChange={e => setEdit({ ...edit, capacity: Number(e.target.value) })} /></Field>
               <Field label={`Nightly rate (${settings.currency})`}><input type="number" min={0} step="0.01" className="input" value={edit.nightly_rate} onChange={e => setEdit({ ...edit, nightly_rate: Number(e.target.value) })} /></Field>
             </div>
+            <Field label="Business (its booking payments count as income there, past ones too)"><select className="input" value={edit.business} onChange={e => setEdit({ ...edit, business: e.target.value as Business })}>{BUSINESSES.map(b => <option key={b} value={b}>{BUSINESS_LABEL[b]}</option>)}</select></Field>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={edit.active} onChange={e => setEdit({ ...edit, active: e.target.checked })} /> Active (shown on the dashboard and bookable)</label>
             <div className="flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={() => setEdit(null)}>Cancel</button><button className="btn-primary">Save</button></div>
           </form>
@@ -186,7 +187,7 @@ function Audit() {
     <div>
       <div className="flex flex-wrap gap-2 items-center mb-3">
         <select className="input !w-auto" value={table} onChange={e => setTable(e.target.value)}>
-          <option value="">All tables</option>{['reservations', 'payments', 'clients', 'units', 'profiles', 'settings', 'task_checks', 'task_templates', 'problems', 'collections'].map(t => <option key={t}>{t}</option>)}
+          <option value="">All tables</option>{['reservations', 'payments', 'clients', 'units', 'profiles', 'settings', 'task_checks', 'task_templates', 'problems', 'collections', 'account_entries', 'account_categories', 'stock_items', 'laundry_batches', 'linen_items'].map(t => <option key={t}>{t}</option>)}
         </select>
         <span className="text-xs text-stone-700/60">Written by the database itself. Nobody, including the IT Admin, can edit or delete entries from the app.</span>
       </div>
@@ -230,6 +231,7 @@ function SettingsTab() {
         <Field label="Default country code for phone numbers"><input className="input" inputMode="numeric" maxLength={4} value={s.country_code} onChange={e => setS({ ...s, country_code: e.target.value.replace(/\D/g, '') })} /></Field>
         <p className="text-xs text-stone-700/70 -mt-2">Numbers typed without + get this code. Example: "71 123 456" becomes +{toWhatsAppNumber('71 123 456', s.country_code || '961')}.</p>
         <Field label={`Extra bed, price per bed per night (${s.currency})`}><input className="input" type="number" min={0} step="0.01" value={s.extra_bed_rate} onChange={e => setS({ ...s, extra_bed_rate: Number(e.target.value) })} /></Field>
+        <label className="flex items-center gap-2 text-sm min-h-[36px]"><input type="checkbox" checked={s.receipt_required} onChange={e => setS({ ...s, receipt_required: e.target.checked })} /> Staff must photograph the bill of every expense</label>
         <button className="btn-primary">Save settings</button>
       </form>
       <form onSubmit={save} className="card p-4 space-y-3 md:col-span-2">

@@ -1,6 +1,7 @@
 import type { Api } from './api'
 import type { Alert, Client, Collection, Me, Payment, Problem, Profile, Reservation, Role, Settings, Task, TaskTemplate, Team, Unit } from './types'
 import { addDays, parseISO, resortDay, resortToday } from './util'
+import { demoOffice, type OfficeApi } from './demoOffice'
 import { needsCheck, waitingWork, workKey } from './work'
 
 interface Ctx {
@@ -9,7 +10,7 @@ interface Ctx {
   log(action: string, table: string, id: string, before: unknown, after: unknown): void
 }
 type StaffApi = Pick<Api, 'listTasks' | 'completeTask' | 'unitNotes' | 'approveWork' | 'sendBack' | 'receptionGuests' | 'reportCollected' | 'listCollections' | 'recordCollection' | 'refuseCollection'
-  | 'listProblems' | 'reportProblem' | 'solveProblem' | 'confirmProblem' | 'listAlerts' | 'readAlerts' | 'pushKey' | 'savePush' | 'taskPhotoUrl' | 'cleanTaskPhotos' | 'listTaskTemplates' | 'saveTaskTemplate'>
+  | 'listProblems' | 'reportProblem' | 'solveProblem' | 'confirmProblem' | 'listAlerts' | 'readAlerts' | 'pushKey' | 'savePush' | 'taskPhotoUrl' | 'cleanTaskPhotos' | 'listTaskTemplates' | 'saveTaskTemplate'> & OfficeApi
 type Check = Pick<Task, 'note' | 'level' | 'photo_path' | 'done_by_name' | 'done_at' | 'approved_by_name' | 'approved_at' | 'answer'> & { status: 'done' | 'redo'; by: string }
 
 const winter = [11, 12, 1, 2, 3]
@@ -38,6 +39,7 @@ function templates(): TaskTemplate[] {
     T('reception', 'Keys collected from departures', 'استلام المفاتيح من المغادرين', 'daily', 20),
     T('kitchen', 'Breakfast served', 'تقديم الفطور', 'breakfast', 10),
     T('kitchen', 'Kitchen cleaned at closing (photo)', 'تنظيف المطبخ عند الإقفال (صورة)', 'daily', 30, { photo_required: true }),
+    ...(['reception', 'kitchen'] as const).map(t => T(t, 'Count the stock: open Stock, press Count on each item', 'جرد المخزون: افتح المخزون واضغط جرد لكل صنف', 'weekly', 90)),
     // Weekly tasks fall on today's weekday, so the demo's maintenance page is never empty
   ].map((t, i) => ({ ...t, id: i + 1, weekday: parseISO(resortToday()).getDay() }))
 }
@@ -121,6 +123,7 @@ export function demoStaff({ db, me, need, log, delay, settings }: Ctx): StaffApi
   for (const u of ['u-maintenance', 'u-manager', 'u-admin']) seedAlert(u, `${db.units[2].name}: new problem`, 'Water leak under the bathroom sink. (Rana)', 120)
 
   return {
+    ...demoOffice({ db, settings, me, need, delay, log, who, boss, inTeam, url, tell, settle }),
     async listTasks(from, to) {
       need('admin', 'manager', 'auditor', 'staff')
       if (me().role !== 'staff') return delay(tasks(from, to))
