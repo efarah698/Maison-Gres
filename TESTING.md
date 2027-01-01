@@ -82,6 +82,11 @@ This proves the protection is in the database, not just hidden buttons.
 - [ ] Bought or thrown away changes what we own, and the next count doesn't call it missing
 - [ ] Kitchen, Cleaning, Maintenance and Viewer see none of it
 
+## Mezout and water alerts (update 10)
+- [ ] Maintenance enters 25% for the mezout → Manager and IT Admin get "Mezout level is low: 25%", and the number is red on the Staff page
+- [ ] Staff > Checklists > Mezout level: change the minimum to 20%, and the red goes away
+- [ ] Maintenance can't see or change the minimum
+
 ## Phone reminders
 - [ ] iPhone: subscribed with **Remove Alerts OFF**; a booking for tomorrow shows an alert at 9:00 today
 - [ ] Android: notification rule "1 day before at 9:00" added on the subscribed calendar

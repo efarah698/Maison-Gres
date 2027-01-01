@@ -32,11 +32,13 @@ export default function StaffMonitor() {
   const [day, setDay] = useState(now)
   const [rows, setRows] = useState<Task[] | null>(null)
   const [open, setOpen] = useState<Task | null>(null)
+  const [minimums, setMinimums] = useState<Record<number, number>>({}) // % per task, for the mezout and water tiles
   const [problems, setProblems] = useState<Problem[]>([])
 
   const load = useCallback(() => {
     const d = resortToday()
     api.listProblems().then(setProblems).catch(e => toast(errMsg(e), 'err'))
+    api.listTaskTemplates().then(l => setMinimums(Object.fromEntries(l.map(t => [t.id, t.low_level])))).catch(e => toast(errMsg(e), 'err'))
     return api.listTasks(addDays(d, -HISTORY), d).then(setRows).catch(e => toast(errMsg(e), 'err'))
   }, [toast])
   useEffect(() => {
@@ -88,7 +90,7 @@ export default function StaffMonitor() {
           <Stat label="Done" value={`${done} / ${today.length}`} />
           <Stat label={day === now ? 'Not done yet' : 'Not done'} value={today.filter(t => ['todo', 'late', 'missed', 'redo'].includes(t.state)).length} />
           <Stat label="Waiting for approval" value={groupWork(today).filter(w => w.finished && !w.approved).length} />
-          {levels.map(({ id, title, read: [a, b] }) => <Stat key={id} label={title} value={a ? `${a.level}%` : '–'} hint={a ? `${fmtDate(a.due)}${b ? `, was ${b.level}% on ${fmtDate(b.due)}` : ''}` : 'No reading yet'} />)}
+          {levels.map(({ id, title, read: [a, b] }) => <Stat key={id} label={title} value={a ? `${a.level}%` : '–'} alert={!!a && minimums[id] > 0 && a.level! <= minimums[id]} hint={a ? `${minimums[id] > 0 && a.level! <= minimums[id] ? `Low, minimum ${minimums[id]}%. ` : ''}${fmtDate(a.due)}${b ? `, was ${b.level}% on ${fmtDate(b.due)}` : ''}` : 'No reading yet'} />)}
         </div>
 
         <div className="grid md:grid-cols-2 gap-4 items-start mb-5">

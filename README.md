@@ -41,6 +41,7 @@ Enforced by Postgres RLS policies in `supabase/migrations/0002_security.sql` and
 - **Problems** go open → solved → confirmed, with the history under Reports → Problems.
 - **Money taken by reception** is stored in `collections`. It becomes a payment only when a manager or admin records it from the booking.
 - **Alerts** are rows in `alerts`, shown under the bell. `supabase/functions/push` also sends them to phones (Web Push). It creates its own keys in `push_keys` on first use. Without the function the bell still works.
+- **Low level alerts** (`0014_low_level_alerts.sql`): a mezout or water reading at or below `task_templates.low_level` (30% by default, 0 = off, edited in Staff → Checklists) alerts the managers and admins. A database trigger on `task_checks` sends it.
 - **Calendar feed:** `supabase/functions/ical` serves a per-user secret `.ics` link. All-day events with a 09:00 alert the day before check-in.
 - **User management:** `supabase/functions/admin-users` (IT Admin only) creates users with a temporary password and resets passwords. Open sign-up is disabled.
 

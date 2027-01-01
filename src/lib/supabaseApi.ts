@@ -168,7 +168,7 @@ export function supabaseApi(url: string, anonKey: string): Api {
       ok(await sb.storage.from('task-photos').remove(old.map(o => o.photo_path!)))
       ok(await sb.rpc('forget_old_photos'))
     },
-    async listTaskTemplates() { return ok(await sb.from('task_templates').select('id,team,place,place_ar,title,title_ar,frequency,weekday,months,photo_required,asks_level,sort,active').order('team').order('sort').order('id')) },
+    async listTaskTemplates() { return ok(await sb.from('task_templates').select('id,team,place,place_ar,title,title_ar,frequency,weekday,months,photo_required,asks_level,low_level,sort,active').order('team').order('sort').order('id')) },
     async saveTaskTemplate({ id, ...t }) {
       ok(id ? await sb.from('task_templates').update(t).eq('id', id) : await sb.from('task_templates').insert(t))
     },

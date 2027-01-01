@@ -60,7 +60,10 @@ export interface TaskTemplate {
   weekday: number
   /** null = all year. */
   months: number[] | null
-  photo_required: boolean; asks_level: boolean; sort: number; active: boolean
+  photo_required: boolean; asks_level: boolean
+  /** With asks_level: alert the manager and IT Admin at or below this %. 0 = no alert. */
+  low_level: number
+  sort: number; active: boolean
 }
 /** late = still possible to do. missed = closed without being done. redo = sent back after the second check. */
 export type TaskState = 'todo' | 'late' | 'missed' | 'redo' | 'done' | 'done_late'

@@ -11,7 +11,7 @@ const FREQ: Record<Frequency, string> = {
   daily: 'Every day', weekly: 'Every week', checkout: 'Each unit, on check-out day', arrival: 'Each unit, on arrival day', stay: 'Each occupied unit, every day of the stay', breakfast: 'Yes or No for each unit with breakfast, every morning',
 }
 type Draft = Omit<TaskTemplate, 'id'> & { id?: number }
-const when = (t: Draft) => `${t.frequency === 'weekly' ? `Every ${DAYS[t.weekday]}` : FREQ[t.frequency]}${t.months ? ` · ${[...t.months].sort((a, b) => a - b).map(m => MONTHS[m - 1]).join(', ')}` : ''}${t.photo_required ? ' · photo' : ''}${t.asks_level ? ' · level %' : ''}`
+const when = (t: Draft) => `${t.frequency === 'weekly' ? `Every ${DAYS[t.weekday]}` : FREQ[t.frequency]}${t.months ? ` · ${[...t.months].sort((a, b) => a - b).map(m => MONTHS[m - 1]).join(', ')}` : ''}${t.photo_required ? ' · photo' : ''}${t.asks_level ? ` · level %${t.low_level ? `, alert at ${t.low_level}%` : ', no alert'}` : ''}`
 
 /** Admin and Manager decide what each team must check, and when. */
 export default function TaskTemplates({ onSaved }: { onSaved(): void }) {
@@ -21,13 +21,13 @@ export default function TaskTemplates({ onSaved }: { onSaved(): void }) {
   const [busy, setBusy] = useState(false)
   const load = () => api.listTaskTemplates().then(setList).catch(e => toast(errMsg(e), 'err'))
   useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const add = (team: Team, place = '', place_ar = '') => setF({ team, place, place_ar, title: '', title_ar: '', frequency: 'daily', weekday: 1, months: null, photo_required: false, asks_level: false, sort: 100, active: true })
+  const add = (team: Team, place = '', place_ar = '') => setF({ team, place, place_ar, title: '', title_ar: '', frequency: 'daily', weekday: 1, months: null, photo_required: false, asks_level: false, low_level: 30, sort: 100, active: true })
   const site = f?.frequency === 'daily' || f?.frequency === 'weekly'
   const places = [...new Map(list.filter(t => t.place).map(t => [t.place, t.place_ar]))]
   async function save(e: React.FormEvent) {
     e.preventDefault(); if (!f) return
     setBusy(true)
-    try { await api.saveTaskTemplate({ ...f, title: f.title.trim(), title_ar: f.title_ar.trim(), ...(site ? { place: f.place.trim(), place_ar: f.place_ar.trim() } : { place: '', place_ar: '' }), months: f.months?.length ? f.months : null }); toast('Saved'); setF(null); load(); onSaved() }
+    try { await api.saveTaskTemplate({ ...f, low_level: f.asks_level ? f.low_level : 30, title: f.title.trim(), title_ar: f.title_ar.trim(), ...(site ? { place: f.place.trim(), place_ar: f.place_ar.trim() } : { place: '', place_ar: '' }), months: f.months?.length ? f.months : null }); toast('Saved'); setF(null); load(); onSaved() }
     catch (err) { toast(errMsg(err), 'err') } finally { setBusy(false) }
   }
   const month = (m: number) => f && setF({ ...f, months: f.months?.includes(m) ? f.months.filter(x => x !== m) : [...(f.months ?? []), m] })
@@ -63,6 +63,7 @@ export default function TaskTemplates({ onSaved }: { onSaved(): void }) {
               <div className="flex flex-wrap gap-1">{MONTHS.map((m, i) => <button key={m} type="button" aria-pressed={!!f.months?.includes(i + 1)} onClick={() => month(i + 1)} className={`rounded-lg px-2.5 py-1.5 text-xs ${f.months?.includes(i + 1) ? 'bg-stone-800 text-sand-50' : 'bg-sand-200'}`}>{m}</button>)}</div></div>
             <label className="flex items-center gap-2 text-sm min-h-[36px]"><input type="checkbox" checked={f.photo_required} onChange={e => setF({ ...f, photo_required: e.target.checked })} /> A photo is required</label>
             <label className="flex items-center gap-2 text-sm min-h-[36px]"><input type="checkbox" checked={f.asks_level} onChange={e => setF({ ...f, asks_level: e.target.checked })} /> Ask for a level from 0 to 100% (mezout, water)</label>
+            {f.asks_level && <Field label="Alert the manager and IT Admin at or below this % (0 = no alert)"><input className="input" type="number" inputMode="numeric" required min={0} max={100} step={1} value={Number.isNaN(f.low_level) ? '' : f.low_level} onChange={e => setF({ ...f, low_level: e.target.valueAsNumber })} /></Field>}
             <label className="flex items-center gap-2 text-sm min-h-[36px]"><input type="checkbox" checked={f.active} onChange={e => setF({ ...f, active: e.target.checked })} /> Active</label>
             <p className="text-xs text-stone-700/70">Changing when a task is due, or switching it off, applies from today. Finished work stays in the history, but earlier missed days of this task no longer show.</p>
             <div className="flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={() => setF(null)}>Cancel</button><button className="btn-primary" disabled={busy}>Save</button></div>

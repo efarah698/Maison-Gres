@@ -16,7 +16,7 @@ type Check = Pick<Task, 'note' | 'level' | 'photo_path' | 'done_by_name' | 'done
 const winter = [11, 12, 1, 2, 3]
 function templates(): TaskTemplate[] {
   const T = (team: Team, title: string, title_ar: string, frequency: TaskTemplate['frequency'], sort: number, x: Partial<TaskTemplate> = {}): TaskTemplate =>
-    ({ id: 0, team, place: '', place_ar: '', title, title_ar, frequency, sort, weekday: 1, months: null, photo_required: false, asks_level: false, active: true, ...x })
+    ({ id: 0, team, place: '', place_ar: '', title, title_ar, frequency, sort, weekday: 1, months: null, photo_required: false, asks_level: false, low_level: 30, active: true, ...x })
   const wc = { place: 'Public restroom', place_ar: 'الحمام العام' }
   return [
     T('housekeeping', 'Toilets and bathrooms cleaned', 'تنظيف الحمامات والتواليت', 'checkout', 10),
@@ -137,6 +137,12 @@ export function demoStaff({ db, me, need, log, delay, settings }: Ctx): StaffApi
       if (ask && r.answer === undefined) throw new Error('Answer yes or no.')
       if (old?.status === 'done' && !(ask && t.due === resortToday())) throw new Error('This task is already done.')
       checks.set(key(t), { status: 'done', by: me().id, note: r.note.trim(), level: r.level, photo_path: url(r.photo), done_by_name: who(r.name), done_at: iso(), approved_by_name: boss() ? who() : null, approved_at: boss() ? iso() : null, answer: ask ? r.answer! : null })
+      // Same rule as level_alert() in migration 0014
+      const min = list.find(x => x.id === t.template_id)!.low_level, ref = ['level', t.template_id, t.unit_id].filter(x => x !== null).join('|')
+      if (t.asks_level && r.level !== null && ![...checks].some(([k, c]) => c.level !== null && c.status === 'done' && k.startsWith(`${t.template_id}|${t.unit_id}|`) && k.split('|')[2] > t.due)) {
+        settle(ref)
+        if (min > 0 && r.level <= min) tell(['manager', 'admin'], [], ref, `${[t.unit_name, t.title.replace(/\s*\(.*\)$/, '')].filter(Boolean).join(': ')} is low: ${r.level}%`, `Your minimum is ${min}%. Time to refill. Read by ${who(r.name)}.`)
+      }
       const w = waitingWork(group(t))[0]
       if (w) tell(['manager', 'admin'], ['reception'], workKey(t), `${label(t)}: ${t.team === 'housekeeping' ? 'cleaning finished' : 'maintenance done'}`, `By ${who(r.name)}. Please check and approve.`)
     },

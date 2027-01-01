@@ -44,11 +44,11 @@ export function PageHeader({ title, sub, actions }: { title: string; sub?: strin
 
 export const Empty = ({ children }: { children: ReactNode }) => <div className="text-center text-sm text-stone-700/60 py-10">{children}</div>
 
-export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
+export function Stat({ label, value, hint, alert }: { label: string; value: ReactNode; hint?: string; alert?: boolean }) {
   return (
-    <div className="card px-4 py-3">
+    <div className={`card px-4 py-3 ${alert ? '!border-red-300 !bg-red-50' : ''}`}>
       <div className="text-xs uppercase tracking-wide text-stone-700/60">{label}</div>
-      <div className="text-2xl font-semibold mt-0.5 tabular-nums">{value}</div>
+      <div className={`text-2xl font-semibold mt-0.5 tabular-nums ${alert ? 'text-red-700' : ''}`}>{value}</div>
       {hint && <div className="text-xs text-stone-700/60 mt-0.5">{hint}</div>}
     </div>
   )
