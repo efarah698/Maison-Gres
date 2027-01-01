@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
 import { useApp } from '../lib/app'
 import { L, type Lang } from '../lib/lang'
@@ -24,6 +25,9 @@ export default function Accounting({ lang }: { lang: Lang }) {
   const [booked, setBooked] = useState<Record<Business, number>>({ gres: 0, orea: 0 })
   const [cats, setCats] = useState<AccountCategory[]>([])
   const [add, setAdd] = useState<EntryKind | null>(null)
+  const [params, setParams] = useSearchParams()
+  // "+ Add a bill" on the home page lands here with the form open
+  useEffect(() => { if (params.get('add') === 'bill') { if (edit) setAdd('expense'); setParams({}, { replace: true }) } }, [params, setParams, edit])
   const [biz, setBiz] = useState<Business | null>(null) // null = both
   const [open, setOpen] = useState<AccountEntry | null>(null)
   const [setup, setSetup] = useState(false)
