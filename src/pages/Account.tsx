@@ -10,7 +10,7 @@ export default function Account() {
   const [pw, setPw] = useState('')
   const [feed, setFeed] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
-  useEffect(() => { api.getFeedUrl().then(setFeed).catch(() => {}) }, [])
+  useEffect(() => { if (me?.role !== 'staff') api.getFeedUrl().then(setFeed).catch(() => {}) }, [])
 
   async function changePw(e: React.FormEvent) {
     e.preventDefault()
@@ -27,7 +27,7 @@ export default function Account() {
   return (
     <div className="max-w-2xl">
       <PageHeader title="Account" sub={`${me?.full_name || me?.email} · ${me && ROLE_LABEL[me.role]}`} />
-      <div className="card p-5 mb-4 space-y-3">
+      {me?.role !== 'staff' && <div className="card p-5 mb-4 space-y-3">
         <h2 className="text-2xl font-semibold">Phone calendar & reminders</h2>
         <p className="text-sm text-stone-700/80">Subscribe once and every booking appears in your phone's calendar, with an alert at 9:00 AM the day before each check-in. New bookings show up automatically.</p>
         {feed ? (
@@ -46,7 +46,7 @@ export default function Account() {
               </ul></details>
           </>
         ) : <button className="btn-primary" onClick={rotate}>Create my calendar link</button>}
-      </div>
+      </div>}
       <form onSubmit={changePw} className="card p-5 space-y-3">
         <h2 className="text-2xl font-semibold">Change password</h2>
         <Field label="New password"><input type="password" autoComplete="new-password" className="input" value={pw} onChange={e => setPw(e.target.value)} /></Field>

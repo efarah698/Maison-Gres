@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { useApp } from '../lib/app'
-import type { ReservationFull } from '../lib/types'
-import { addDays, download, errMsg, fmtDate, money, nights, PAY_STYLE, toCSV, toISO } from '../lib/util'
+import type { Problem, ReservationFull } from '../lib/types'
+import { addDays, download, errMsg, fmtDate, money, nights, PAY_STYLE, resortDay, toCSV, toISO } from '../lib/util'
 import { PageHeader, PayBadge, Stat } from '../components/ui'
+import { ProblemsPanel } from '../components/Problems'
 
-type Tab = 'occupancy' | 'financial' | 'clients' | 'movements'
-const TABS: [Tab, string][] = [['occupancy', 'Occupancy'], ['financial', 'Financial'], ['clients', 'Client list'], ['movements', 'Arrivals & departures']]
+type Tab = 'occupancy' | 'financial' | 'clients' | 'movements' | 'problems'
+const TABS: [Tab, string][] = [['occupancy', 'Occupancy'], ['financial', 'Financial'], ['clients', 'Client list'], ['movements', 'Arrivals & departures'], ['problems', 'Problems']]
 
 const monthStart = (d = new Date()) => toISO(new Date(d.getFullYear(), d.getMonth(), 1))
 const monthEnd = (d = new Date()) => toISO(new Date(d.getFullYear(), d.getMonth() + 1, 0))
@@ -25,6 +26,9 @@ export default function Reports() {
   const [from, setFrom] = useState(monthStart())
   const [to, setTo] = useState(monthEnd())
   const [all, setAll] = useState<ReservationFull[]>([])
+  const [problems, setProblems] = useState<Problem[]>([])
+  const loadProblems = useCallback(() => { api.listProblems().then(setProblems).catch(e => toast(errMsg(e), 'err')) }, [toast])
+  useEffect(() => { if (tab === 'problems') loadProblems() }, [tab, version, loadProblems])
   useEffect(() => { api.listReservations().then(setAll).catch(e => toast(errMsg(e), 'err')) }, [version, toast])
 
   const live = useMemo(() => all.filter(r => r.status !== 'cancelled'), [all])
@@ -72,6 +76,10 @@ export default function Reports() {
   const moves = [...inRange.filter(r => r.check_in >= from).map(r => ({ r, kind: 'Arrival', date: r.check_in })),
     ...inRange.filter(r => r.check_out <= addDays(to, 1) && r.check_out >= from).map(r => ({ r, kind: 'Departure', date: r.check_out }))]
     .filter(m => m.date <= to).sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind))
+  const probs = problems.filter(p => { const d = resortDay(new Date(p.created_at)); return d >= from && d <= to })
+  const hours = probs.filter(p => p.solved_at).map(p => (new Date(p.solved_at!).getTime() - new Date(p.created_at).getTime()) / 3600000)
+  const avg = hours.length ? hours.reduce((a, b) => a + b, 0) / hours.length : null
+  const safe = (s: string | null) => (s && /^[=+\-@]/.test(s) ? `'${s}` : s ?? '') // staff text must not run as a formula in Excel
   const unitName = (id: number) => units.find(u => u.id === id)?.name || ''
 
   function exportCsv() {
@@ -80,6 +88,7 @@ export default function Reports() {
       tab === 'occupancy' ? occ
         : tab === 'financial' ? perUnitMonth
           : tab === 'clients' ? clientRows.map(c => ({ ...c, balance: c.total - c.paid }))
+            : tab === 'problems' ? probs.map(p => ({ reported: p.created_at.slice(0, 16).replace('T', ' '), where: safe(p.unit_name || p.place || 'Resort'), problem: safe(p.description), reported_by: safe(p.reported_by_name), status: p.status, solved: p.solved_at?.slice(0, 16).replace('T', ' ') ?? '', solved_by: safe(p.solved_by_name), what_was_done: safe(p.solved_note), checked_by: safe(p.confirmed_by_name), times_reopened: p.reopened }))
             : moves.map(m => ({ date: m.date, type: m.kind, unit: unitName(m.r.unit_id), client: m.r.client?.full_name, phone: m.r.client?.phone, balance: m.r.balance }))
     download(name, toCSV(rows), 'text/csv')
   }
@@ -152,6 +161,16 @@ export default function Reports() {
           ))}</tbody>
         </table></div>
       )}
+
+      {tab === 'problems' && (<>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+          <Stat label="Reported" value={probs.length} />
+          <Stat label="Still open" value={probs.filter(p => p.status === 'open').length} />
+          <Stat label="Fixed and checked" value={probs.filter(p => p.status === 'confirmed').length} />
+          <Stat label="Average time to solve" value={avg === null ? '–' : avg < 48 ? `${Math.round(avg)} h` : `${Math.round(avg / 24)} days`} />
+        </div>
+        <ProblemsPanel problems={probs} lang="en" history onChanged={loadProblems} />
+      </>)}
 
       {tab === 'movements' && (
         <div className="card overflow-x-auto"><table className="w-full text-sm">

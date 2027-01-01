@@ -3,6 +3,7 @@ import { useApp } from '../lib/app'
 import { isFull, useBookings } from '../lib/useBookings'
 import { can, type Availability, type ReservationFull } from '../lib/types'
 import { addDays, nights, PAY_STYLE, parseISO, today } from '../lib/util'
+import { StayInfoModal } from './StayInfo'
 import ReservationForm from './ReservationForm'
 import ReservationDetail from './ReservationDetail'
 
@@ -27,6 +28,7 @@ export default function UnitsCalendar() {
   const { rows, full, loading } = useBookings(start, end)
   const active = units.filter(u => u.active)
   const [open, setOpen] = useState<ReservationFull | null>(null)
+  const [info, setInfo] = useState<Availability | null>(null)
   const [editing, setEditing] = useState<ReservationFull | null>(null)
   const [book, setBook] = useState<{ unitId: number; day: string } | null>(null)
 
@@ -100,10 +102,10 @@ export default function UnitsCalendar() {
                   const clipL = r.check_in < start, clipR = r.check_out > end
                   const span = b - a
                   const name = who(r)
-                  const label = !full || !name ? (span >= 3 ? 'Booked' : '') : span >= 3 && len <= 14 ? name : initials(name)
+                  const label = !isFull(r) ? `${r.guests}${span >= 3 && len <= 14 ? ` guest${r.guests === 1 ? '' : 's'}` : ''}${r.breakfast ? ' ☕' : ''}` : !name ? (span >= 3 ? 'Booked' : '') : span >= 3 && len <= 14 ? name : initials(name)
                   return (
                     <button key={r.id} type="button" style={{ gridRow: 1, gridColumn: `${a + 1} / ${b + 1}` }}
-                      onClick={() => isFull(r) && setOpen(r)} disabled={!isFull(r)}
+                      onClick={() => isFull(r) ? setOpen(r) : setInfo(r)}
                       title={`${name || 'Booked'} · ${r.check_in} → ${r.check_out}${r.status === 'tentative' ? ' · on hold' : ''}`}
                       className={`z-10 my-1.5 ${clipL ? 'ml-0 rounded-l-none' : 'ml-1 rounded-l-lg'} ${clipR ? 'mr-0 rounded-r-none' : 'mr-1 rounded-r-lg'} px-1.5 text-xs font-semibold truncate text-left shadow-sm disabled:cursor-default ${color(r)}`}>
                       {label}
@@ -130,9 +132,11 @@ export default function UnitsCalendar() {
         {full ? (['paid', 'partial', 'unpaid'] as const).map(s => <span key={s} className="flex items-center gap-1.5"><i className={`w-3 h-3 rounded ${PAY_STYLE[s].dot}`} />{PAY_STYLE[s].label}</span>)
           : <span className="flex items-center gap-1.5"><i className="w-3 h-3 rounded bg-stone-700" />Booked</span>}
         <span className="flex items-center gap-1.5"><i className="w-3 h-3 rounded bg-blue-100 border border-dashed border-blue-400" />On hold</span>
+        {!full && <span>Number = guests, ☕ = breakfast. Tap a stay to see its notes.</span>}
         <span>Check-out day stays free for the next guest.{edit && ' Tap an empty square to book.'}</span>
       </div>
 
+      {info && <StayInfoModal r={info} unit={units.find(u => u.id === info.unit_id)?.name || `Unit ${info.unit_id}`} onClose={() => setInfo(null)} />}
       {book && <ReservationForm unitId={book.unitId} checkIn={book.day} checkOut={addDays(book.day, 1)} onClose={() => setBook(null)} onSaved={() => { setBook(null); bump() }} />}
       {open && <ReservationDetail r={open} onClose={() => setOpen(null)} onChanged={() => { setOpen(null); bump() }} onEdit={() => { setEditing(open); setOpen(null) }} />}
       {editing && <ReservationForm unitId={editing.unit_id} existing={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); bump() }} />}

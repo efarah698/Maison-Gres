@@ -2,11 +2,12 @@ import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useApp } from '../lib/app'
 import { isFull, useBookings } from '../lib/useBookings'
-import { can, type ReservationFull } from '../lib/types'
+import { can, type Availability, type ReservationFull } from '../lib/types'
 import { addDays, fmtDate, money, occupiesDay, PAY_STYLE, toISO, today } from '../lib/util'
 import ReservationDetail from '../components/ReservationDetail'
 import ReservationForm from '../components/ReservationForm'
 import RatesEditor from '../components/RatesEditor'
+import { StayInfoModal, StayLine } from '../components/StayInfo'
 import { Empty, PayBadge, StatusBadge } from '../components/ui'
 
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -23,6 +24,7 @@ export default function UnitPage() {
   const rows = useMemo(() => all.filter(r => r.unit_id === unitId), [all, unitId])
   const edit = can(me?.role, 'edit')
   const [open, setOpen] = useState<ReservationFull | null>(null)
+  const [info, setInfo] = useState<Availability | null>(null)
   const [form, setForm] = useState<{ checkIn?: string; existing?: ReservationFull } | null>(null)
   const [rateOpen, setRateOpen] = useState(false)
   const t = today()
@@ -40,7 +42,7 @@ export default function UnitPage() {
 
   const clickDay = (day: string) => {
     const r = rows.find(x => occupiesDay(x, day))
-    if (r) { if (isFull(r)) setOpen(r) }
+    if (r) { if (isFull(r)) setOpen(r); else setInfo(r) }
     else if (edit) setForm({ checkIn: day })
   }
   const upcoming = rows.filter(r => r.check_out > t).sort((a, b) => a.check_in.localeCompare(b.check_in)).slice(0, 8)
@@ -78,7 +80,7 @@ export default function UnitPage() {
                 : full && isFull(r) ? PAY_STYLE[r.pay_status].cell : 'bg-stone-700 text-sand-50'
               const tentative = r && r.status === 'tentative'
               return (
-                <button key={day} onClick={() => clickDay(day)} disabled={!r && !edit || (!!r && !full)}
+                <button key={day} onClick={() => clickDay(day)} disabled={!r && !edit}
                   title={r ? (isFull(r) ? `${r.client?.full_name} · ${PAY_STYLE[r.pay_status].label}` : 'Booked') : 'Free'}
                   className={`relative aspect-square md:aspect-[4/3] rounded-lg text-left p-1 md:p-1.5 transition disabled:cursor-default ${style} ${tentative ? 'opacity-60 [background-image:repeating-linear-gradient(45deg,transparent,transparent_4px,rgba(255,255,255,.35)_4px,rgba(255,255,255,.35)_8px)]' : ''} ${day === t ? 'ring-2 ring-clay-500 ring-offset-1' : ''} ${start ? 'shadow-[inset_4px_0_0_rgba(0,0,0,.28)]' : ''}`}>
                   <span className={`text-xs md:text-sm font-medium ${day < t ? 'opacity-60' : ''}`}>{Number(day.slice(8))}</span>
@@ -93,7 +95,7 @@ export default function UnitPage() {
               : <span className="flex items-center gap-1.5"><i className="w-3 h-3 rounded bg-stone-700" />Booked</span>}
             <span className="flex items-center gap-1.5"><i className="w-3 h-3 rounded bg-stone-400 opacity-60" />Striped = tentative</span>
           </div>
-          {!edit && !full && <p className="text-xs text-stone-700/60 mt-2">Your role can see availability only.</p>}
+          {!edit && !full && <p className="text-xs text-stone-700/60 mt-2">Tap a booked day to see the number of guests, breakfast and notes.</p>}
         </div>
 
         <div className="card p-4">
@@ -102,8 +104,8 @@ export default function UnitPage() {
             <ul className="space-y-2">
               {upcoming.map(r => (
                 <li key={r.id}>
-                  <button disabled={!isFull(r)} onClick={() => isFull(r) && setOpen(r)} className="w-full text-left rounded-xl border border-sand-200 hover:bg-sand-50 p-3 disabled:hover:bg-transparent">
-                    <div className="flex justify-between gap-2 text-sm"><b>{isFull(r) ? r.client?.full_name : 'Booked'}</b>{isFull(r) && <PayBadge s={r.pay_status} />}</div>
+                  <button onClick={() => isFull(r) ? setOpen(r) : setInfo(r)} className="w-full text-left rounded-xl border border-sand-200 hover:bg-sand-50 p-3">
+                    <div className="flex justify-between gap-2 text-sm">{isFull(r) ? <b>{r.client?.full_name}</b> : <StayLine r={r} />}{isFull(r) && <PayBadge s={r.pay_status} />}</div>
                     <div className="text-xs text-stone-700/70 mt-0.5 flex gap-2 items-center">{fmtDate(r.check_in)} → {fmtDate(r.check_out)}
                       {r.status === 'tentative' && <StatusBadge s="tentative" />}
                       {isFull(r) && r.balance > 0 && <span className="text-red-700">due {money(r.balance, settings.currency)}</span>}</div>
@@ -115,6 +117,7 @@ export default function UnitPage() {
         </div>
       </div>
 
+      {info && <StayInfoModal r={info} unit={units.find(u => u.id === info.unit_id)?.name || `Unit ${info.unit_id}`} onClose={() => setInfo(null)} />}
       {open && <ReservationDetail r={open} onClose={() => setOpen(null)} onChanged={done} onEdit={() => { setForm({ existing: open }); setOpen(null) }} />}
       {rateOpen && <RatesEditor onlyUnit={unitId} onClose={() => setRateOpen(false)} />}
       {form && <ReservationForm unitId={unitId} checkIn={form.checkIn} existing={form.existing} onClose={() => setForm(null)} onSaved={done} />}

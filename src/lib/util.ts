@@ -16,6 +16,9 @@ export const toISO = (d: Date) => {
 }
 export const parseISO = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) }
 export const today = () => toISO(new Date())
+/** The resort's working day: Beirut time, ending at 4 AM. Same rule as resort_day() in the database. */
+export const resortDay = (d: Date) => new Date(d.getTime() - 4 * 3600000).toLocaleDateString('en-CA', { timeZone: 'Asia/Beirut' })
+export const resortToday = () => resortDay(new Date())
 export const addDays = (s: string, n: number) => { const d = parseISO(s); d.setDate(d.getDate() + n); return toISO(d) }
 export const nights = (ci: string, co: string) => Math.round((parseISO(co).getTime() - parseISO(ci).getTime()) / 86400000)
 export const fmtDate = (s: string, opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }) =>
@@ -89,6 +92,7 @@ export function buildICS(events: IcsEvent[], calName = 'Maison Gres') {
 export const errMsg = (e: unknown) => {
   const m = (e as { message?: string; code?: string })
   if (m?.code === '23P01' || /no_overlap|exclusion/i.test(m?.message || '')) return 'This unit is already booked for some of those dates.'
+  if (m?.code === '23505' && /stock_items_once/.test(m?.message || '')) return 'This item is already on the list.'
   if (m?.code === '42501' || /row-level security|permission denied/i.test(m?.message || '')) return 'Your role is not allowed to do that.'
   return m?.message || String(e)
 }

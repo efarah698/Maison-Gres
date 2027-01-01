@@ -21,7 +21,7 @@ Deno.serve(async (req) => {
   if (!tok) return new Response('Not found', { status: 404 })
   const { data: prof } = await sb.from('profiles').select('role, active').eq('id', tok.user_id).maybeSingle()
   if (!prof?.active) return new Response('Not found', { status: 404 })
-  const details = prof.role !== 'viewer' // Viewers get "Booked" only, same as in the app
+  const details = ['admin', 'manager', 'auditor'].includes(prof.role) // Everyone else gets "Booked" only, same as in the app
 
   const now = new Date()
   const from = iso(new Date(now.getTime() - 60 * 86400000))

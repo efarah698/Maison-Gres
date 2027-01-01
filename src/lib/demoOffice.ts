@@ -1,0 +1,193 @@
+import type { Api } from './api'
+import type { ImportResult, Business, Reservation, Settings, StockTeam, AccountCategory, AccountEntry, EntryKind, Laundry, LinenItem, Me, Payment, Role, StockItem, StockMove, Team, Unit } from './types'
+import { addDays, resortDay, resortToday } from './util'
+
+export type OfficeApi = Pick<Api, 'listEntries' | 'bookingIncome' | 'addEntry' | 'cancelEntry' | 'receiptUrl' | 'listCategories' | 'saveCategory' | 'listStock' | 'saveStockItem' | 'importStock' | 'listMoves' | 'moveStock'
+  | 'listLaundry' | 'listLinen' | 'saveLinen' | 'sendLaundry' | 'receiveLaundry' | 'cancelLaundry'>
+interface Ctx {
+  db: { payments: Payment[]; units: Unit[]; reservations: Reservation[] }; settings(): Settings; me(): Me; need(...r: Role[]): void; delay<T>(v: T): Promise<T>
+  log(action: string, table: string, id: string, before: unknown, after: unknown): void
+  who(name?: string): string; boss(): boolean; inTeam(...t: Team[]): boolean; url(b: Blob | null): string | null
+  tell(roles: Role[], teams: Team[], ref: string, title: string, body: string): void; settle(ref: string): void
+}
+
+/** Accounting, stock and laundry in the demo: same rules as migration 0012, kept in memory. */
+export function demoOffice({ db, settings, me, need, delay, log, who, boss, inTeam, url, tell, settle }: Ctx): OfficeApi {
+  const NO = 'Your role is not allowed to do that.'
+  const sees = (t: Team) => boss() || me().role === 'auditor' || inTeam(t)
+  const acts = (t: Team) => { if (!boss() && !inTeam(t)) throw new Error(NO) }
+  const now = resortToday(), at = (days: number, h = 10) => new Date(Date.now() - days * 86400000 - h * 360000).toISOString()
+  let n = 0
+  const id = () => `o${++n}`
+
+  const cats: AccountCategory[] = ([
+    ['expense', 'Food and drinks', 'مأكولات ومشروبات', true],
+    ['expense', 'Kitchen supplies', 'لوازم المطبخ', true],
+    ['expense', 'Cooking gas', 'غاز المطبخ', true],
+    ['expense', 'Maintenance and repairs', 'صيانة وتصليحات', true],
+    ['expense', 'Mezout', 'مازوت', true],
+    ['expense', 'Electricity and generator', 'كهرباء ومولّد', true],
+    ['expense', 'Water', 'مياه', true],
+    ['expense', 'Internet and phone', 'إنترنت وهاتف', true],
+    ['expense', 'Cleaning supplies', 'مواد تنظيف', true],
+    ['expense', 'Laundry', 'غسيل', true],
+    ['expense', 'Other expense', 'مصاريف أخرى', true],
+    ['expense', 'Salaries', 'رواتب', false],
+    ['income', 'Meals and drinks sold', 'مبيع وجبات ومشروبات', false],
+    ['income', 'Events', 'مناسبات', false],
+    ['income', 'Other income', 'مداخيل أخرى', false],
+  ] as [EntryKind, string, string, boolean][]).map(([kind, name, name_ar, kitchen], i) => ({ id: i + 1, kind, name, name_ar, kitchen, active: true }))
+  const entries: AccountEntry[] = []
+  const E = (days: number, business: Business, cat: string, amount: number, note: string, kitchen = true, x: Partial<AccountEntry> = {}) => { const c = cats.find(k => k.name === cat)!; entries.push({
+    id: id(), business, kind: c.kind, category_id: c.id, amount, day: addDays(now, -days), note, photo_path: null, team: kitchen ? 'kitchen' : '', created_by: kitchen ? 'u-kitchen' : 'u-manager',
+    created_by_name: kitchen ? 'Sami' : 'Front desk manager', created_at: at(days), cancelled_at: null, cancelled_by_name: null, cancel_reason: '', ...x }) }
+  for (let m = 0; m < 3; m++) {
+    const d = m * 30
+    E(d, 'gres', 'Food and drinks', 64.5, 'Vegetables, eggs and bread'); E(d, 'orea', 'Electricity and generator', 110, 'Electricity bill'); E(d, 'gres', 'Electricity and generator', 190, 'Electricity bill'); E(d, 'gres', 'Meals and drinks sold', 85, 'Dinner, table of 5', false)
+    E(d + 1, 'gres', 'Food and drinks', 38, 'Cheese and labneh'); E(d + 2, 'gres', 'Cooking gas', 24, '2 gas bottles'); E(d + 3, 'gres', 'Mezout', 420, '500 liters'); E(d + 3, 'orea', 'Mezout', 170, '200 liters')
+    E(d + 5, 'orea', 'Maintenance and repairs', 75, 'Plumber, Orea 2'); E(d + 8, 'gres', 'Salaries', 1200, 'Two salaries', false); E(d + 8, 'orea', 'Salaries', 500, '', false)
+  }
+  E(1, 'gres', 'Food and drinks', 380, 'Cheese and labneh', true, { cancelled_at: at(1, 9), cancelled_by_name: 'Sami', cancel_reason: 'Typed 380 instead of 38' })
+
+  const stock: StockItem[] = ([
+    ['reception', 'Toilet paper', 'ورق تواليت', 'Bathroom', 'rolls', 24, 60],
+    ['reception', 'Soap', 'صابون', 'Bathroom', 'pcs', 20, 14],
+    ['reception', 'Shampoo', 'شامبو', 'Bathroom', 'pcs', 20, 45],
+    ['reception', 'Floor cleaner', 'منظّف أرض', 'Cleaning', 'bottles', 3, 7],
+    ['reception', 'Bleach', 'كلور', 'Cleaning', 'bottles', 3, 3],
+    ['reception', 'Garbage bags', 'أكياس نفايات', 'Cleaning', 'rolls', 5, 11],
+    ['reception', 'Laundry detergent', 'مسحوق غسيل', 'Cleaning', 'kg', 5, 12.5],
+    ['reception', 'Drinking water', 'مياه شرب', 'Guests', 'packs', 6, 18],
+    ['reception', 'Firewood', 'حطب', 'Guests', 'bags', 10, 32],
+    ['reception', 'Light bulbs', 'لمبات', 'Maintenance', 'pcs', 5, 9],
+    ['kitchen', 'Coffee', 'قهوة', 'Breakfast', 'kg', 2, 4.5],
+    ['kitchen', 'Tea', 'شاي', 'Breakfast', 'boxes', 2, 5],
+    ['kitchen', 'Sugar', 'سكّر', 'Breakfast', 'kg', 3, 8],
+    ['kitchen', 'Eggs', 'بيض', 'Fresh', 'pcs', 30, 24],
+    ['kitchen', 'Milk', 'حليب', 'Fresh', 'liters', 6, 10],
+    ['kitchen', 'Labneh and cheese', 'لبنة وجبنة', 'Fresh', 'kg', 2, 3],
+    ['kitchen', 'Olive oil', 'زيت زيتون', 'Cooking', 'liters', 3, 4],
+    ['kitchen', 'Gas bottles', 'قوارير غاز', 'Cooking', 'pcs', 1, 2],
+  ] as [StockTeam, string, string, string, string, number, number][]).map(([team, name, name_ar, category, measure, minimum, qty], i) => ({ id: i + 1, team, name, name_ar, category, measure, minimum, qty, active: true, counted_on: addDays(now, -20) }))
+  const moves: StockMove[] = []
+  for (const s of stock) {
+    const buy = s.minimum * 2
+    moves.push({ id: ++n, item_id: s.id, kind: 'count', change: s.qty + 6 - buy, balance: s.qty + 6 - buy, note: 'First count', done_by_name: 'Front desk manager', done_at: at(20), day: addDays(now, -20), imported: false })
+    moves.push({ id: ++n, item_id: s.id, kind: 'in', change: buy, balance: s.qty + 6, note: '', done_by_name: s.team === 'kitchen' ? 'Sami' : 'Maya', done_at: at(6), day: addDays(now, -6), imported: false }, { id: ++n, item_id: s.id, kind: 'out', change: -6, balance: s.qty, note: '', done_by_name: s.team === 'kitchen' ? 'Sami' : 'Maya', done_at: at(1), day: addDays(now, -1), imported: false })
+  }
+
+  const linen: LinenItem[] = [['Bed sheets', 'شراشف'], ['Duvet covers', 'أغطية لحاف'], ['Pillow cases', 'أوجه مخدّات'], ['Bath towels', 'مناشف حمّام'], ['Hand towels', 'مناشف يد'], ['Blankets', 'حرامات'], ['Bathrobes', 'أرواب حمّام']]
+    .map(([name, name_ar], i) => ({ id: i + 1, name, name_ar, active: true }))
+  const batches: Laundry[] = []
+  const B = (days: number, unit_id: number | null, lines: [number, number, number][], x: Partial<Laundry> = {}) => batches.push({
+    id: id(), unit_id, note: '', status: 'out', sent_by: 'u-reception', sent_by_name: 'Maya', sent_at: at(days), closed_by_name: null, closed_at: null, close_note: '', lines: lines.map(([item_id, sent, returned]) => ({ item_id, sent, returned })), ...x })
+  B(0, 2, [[1, 4, 0], [3, 4, 0], [4, 6, 0]])
+  B(4, null, [[1, 10, 10], [4, 12, 8]], { note: 'Units 4, 5 and 6' })
+  B(7, 7, [[1, 6, 6], [4, 8, 6]], { status: 'missing', closed_by_name: 'Maya', closed_at: at(5), close_note: 'Laundry shop is looking for them' })
+  B(9, 1, [[1, 2, 2], [3, 2, 2], [4, 4, 4]], { status: 'back', closed_by_name: 'Maya', closed_at: at(8) })
+  tell(['manager'], [], 'stock|2', 'Soap: running low', '14 pcs left (minimum 20). Recorded by Maya.')
+
+  const save = <T extends { id: number }>(list: T[], table: string, row: Omit<T, 'id'> & { id?: number }) => {
+    need('admin', 'manager')
+    const i = list.findIndex(x => x.id === row.id), next = { ...list[i], ...row, id: row.id ?? list.length + 1 } as T
+    log(i >= 0 ? 'update' : 'insert', table, String(next.id), list[i] ?? null, next)
+    if (i >= 0) list[i] = next; else list.push(next)
+  }
+  const same = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase()
+  const batch = (bid: string) => batches.find(b => b.id === bid)!
+
+  return {
+    async listEntries(from, to) {
+      if (!sees('kitchen')) return []
+      return delay(entries.filter(e => e.day >= from && e.day <= to && (e.team === 'kitchen' || me().role !== 'staff')).sort((a, b) => b.day.localeCompare(a.day) || b.created_at.localeCompare(a.created_at)))
+    },
+    async bookingIncome(from, to) { need('admin', 'manager', 'auditor'); 
+      const out: Record<Business, number> = { gres: 0, orea: 0 }
+      for (const p of db.payments) if (p.paid_at >= from && p.paid_at <= to) out[db.units.find(u => u.id === db.reservations.find(r => r.id === p.reservation_id)?.unit_id)!.business] += p.amount
+      return delay(out)
+    },
+    async addEntry(e) {
+      acts('kitchen')
+      if (!boss() && e.kind !== 'expense') throw new Error('Only the manager can add income.')
+      if (!boss() && !e.photo && settings().receipt_required) throw new Error('Take a photo of the bill first.')
+      if (!cats.some(c => c.id === e.category_id && c.kind === e.kind && c.active && (boss() || c.kitchen))) throw new Error('Choose a category.')
+      if (!(e.amount > 0)) throw new Error('Check the amount.')
+      if (e.day > resortToday()) throw new Error("The date can't be in the future.")
+      if (!boss() && e.day < addDays(resortToday(), -31)) throw new Error('This date is too old. Ask the manager to add it.')
+      const row: AccountEntry = { id: id(), business: e.business, kind: e.kind, category_id: e.category_id, amount: Math.round(e.amount * 100) / 100, day: e.day, note: e.note.trim(), photo_path: url(e.photo), team: boss() ? '' : 'kitchen', created_by: me().id, created_by_name: who(e.name), created_at: new Date().toISOString(), cancelled_at: null, cancelled_by_name: null, cancel_reason: '' }
+      entries.push(row); log('insert', 'account_entries', row.id, null, row)
+    },
+    async cancelEntry(eid, reason, name) {
+      const e = entries.find(x => x.id === eid)!
+      if (!boss() && !(inTeam('kitchen') && e.created_by === me().id)) throw new Error(NO)
+      if (e.cancelled_at) throw new Error('This entry is already cancelled.')
+      if (!boss() && resortDay(new Date(e.created_at)) !== resortToday()) throw new Error('Only the manager can cancel an entry from another day.')
+      const before = { ...e }
+      Object.assign(e, { cancelled_at: new Date().toISOString(), cancelled_by_name: who(name), cancel_reason: reason.trim() }); log('update', 'account_entries', eid, before, e)
+    },
+    async receiptUrl(path) { return path },
+    async listCategories() { return delay(sees('kitchen') ? cats.filter(c => c.kitchen || me().role !== 'staff') : []) },
+    async saveCategory(c) { save(cats, 'account_categories', c) },
+
+    async listStock() { return delay([...stock].filter(i => sees(i.team)).sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name))) },
+    async saveStockItem(i) { if (stock.some(x => x.id !== i.id && x.team === i.team && same(x.name, i.name))) throw new Error('This item is already on the list.'); save(stock, 'stock_items', { qty: 0, counted_on: null, ...stock.find(x => x.id === i.id), ...i }) },
+    async importStock(team, day, rows, keep) {
+      need('admin', 'manager')
+      if (!day || day > resortToday()) throw new Error("The date can't be in the future.")
+      return delay(rows.map((r, k): ImportResult => {
+        const i = stock.find(x => x.team === team && same(x.name, r.name)), had = i?.qty ?? null
+        const action = !i ? 'add' : r.measure && !same(r.measure, i.measure) ? 'measure' : r.qty === null ? 'same'
+          : moves.some(m => m.item_id === i.id && (m.day > day || (m.day === day && !m.imported))) ? 'newer' : r.qty === i.qty && i.counted_on === day ? 'same' : 'update'
+        if (keep && (action === 'add' || action === 'update')) {
+          const item = i ?? { id: stock.length + 1, team, name: r.name.trim(), name_ar: r.name_ar, category: r.category, measure: r.measure || 'pcs', minimum: r.minimum ?? 0, qty: 0, active: true, counted_on: null }
+          if (!i) { stock.push(item); log('insert', 'stock_items', String(item.id), null, item) }
+          if (r.qty !== null) {
+            moves.push({ id: ++n, item_id: item.id, kind: 'count', change: Math.round((r.qty - item.qty) * 100) / 100, balance: r.qty, note: 'Inventory', done_by_name: who(), done_at: new Date().toISOString(), day, imported: true })
+            item.qty = r.qty; item.counted_on = day
+          }
+        }
+        return { n: k, action, had }
+      }))
+    },
+    async listMoves(itemId) { return delay(sees(stock.find(i => i.id === itemId)!.team) ? moves.filter(m => m.item_id === itemId).sort((a, b) => b.id - a.id) : []) },
+    async moveStock(itemId, kind, qty, note, name) {
+      const i = stock.find(x => x.id === itemId)!; acts(i.team)
+      if (!(qty >= 0) || (qty === 0 && kind !== 'count')) throw new Error('Check the quantity.')
+      if (kind === 'out' && qty > i.qty) throw new Error(`The app shows only ${i.qty} ${i.measure}. If that is wrong, use Count.`)
+      const old = i.qty
+      i.qty = Math.round((kind === 'in' ? old + qty : kind === 'out' ? old - qty : qty) * 100) / 100
+      moves.push({ id: ++n, item_id: itemId, kind, change: Math.round((i.qty - old) * 100) / 100, balance: i.qty, note: note.trim(), done_by_name: who(name), done_at: new Date().toISOString(), day: resortToday(), imported: false })
+      if (kind === 'count') i.counted_on = resortToday()
+      if (i.minimum > 0 && i.qty <= i.minimum && old > i.minimum) tell(['manager', 'admin'], [], `stock|${i.id}`, `${i.name}: running low`, `${i.qty} ${i.measure} left (minimum ${i.minimum}). Recorded by ${who(name)}.`)
+      else if (i.qty > i.minimum) settle(`stock|${i.id}`)
+    },
+
+    async listLaundry() { return delay(sees('reception') ? [...batches].sort((a, b) => b.sent_at.localeCompare(a.sent_at)) : []) },
+    async listLinen() { return delay(sees('reception') ? linen : []) },
+    async saveLinen(i) { save(linen, 'linen_items', i) },
+    async sendLaundry(l) {
+      acts('reception'); const lines = l.lines.filter(x => x.qty > 0); if (!lines.length) throw new Error('Write how many pieces.')
+      batches.push({ id: id(), unit_id: l.unit_id, note: l.note.trim(), status: 'out', sent_by: me().id, sent_by_name: who(l.name), sent_at: new Date().toISOString(), closed_by_name: null, closed_at: null, close_note: '', lines: lines.map(x => ({ item_id: x.item, sent: x.qty, returned: 0 })) })
+    },
+    async receiveLaundry(bid, r) {
+      acts('reception'); const b = batch(bid)
+      const got = r.lines.reduce((s, l) => s + l.qty, 0)
+      if (b.status !== 'out' && b.status !== 'missing') throw new Error('This laundry is already closed. Refresh the page.')
+      if (r.lines.some(l => { const x = b.lines.find(y => y.item_id === l.item); return l.qty < 0 || l.qty > (x ? x.sent - x.returned : 0) })) throw new Error('More pieces came back than were sent. Check the numbers.')
+      if (!got && !(r.close && b.status === 'out')) throw new Error('Write how many pieces.')
+      for (const l of r.lines) b.lines.find(y => y.item_id === l.item)!.returned += l.qty
+      const left = b.lines.filter(x => x.sent > x.returned), first = b.status === 'out'
+      b.status = !left.length ? 'back' : r.close || !first ? 'missing' : 'out'
+      if (b.status !== 'out') { b.closed_at = new Date().toISOString(); b.closed_by_name = who(r.name) }
+      b.close_note = r.note.trim() || b.close_note
+      if (!left.length) settle(`laundry|${bid}`)
+      else if (r.close && first) { const u = db.units.find(x => x.id === b.unit_id)?.name; tell(['manager', 'admin'], [], `laundry|${bid}`, u ? `${u}: laundry missing` : 'Laundry missing', `${left.map(x => `${x.sent - x.returned} ${linen.find(i => i.id === x.item_id)!.name}`).join(', ')}. Recorded by ${who(r.name)}.`) }
+    },
+    async cancelLaundry(bid, name) {
+      const b = batch(bid)
+      if (!boss() && !(inTeam('reception') && b.sent_by === me().id && resortDay(new Date(b.sent_at)) === resortToday())) throw new Error('Only the manager can cancel this.')
+      if (b.status !== 'out' || b.lines.some(l => l.returned > 0)) throw new Error("Some pieces already came back, so this can't be cancelled.")
+      Object.assign(b, { status: 'cancelled', closed_at: new Date().toISOString(), closed_by_name: who(name) })
+    },
+  }
+}

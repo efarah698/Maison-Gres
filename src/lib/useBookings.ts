@@ -4,7 +4,7 @@ import { useApp } from './app'
 import { can, type Availability, type ReservationFull } from './types'
 import { errMsg } from './util'
 
-/** Viewers only get dates (availability); every other role gets full bookings. */
+/** Viewers only get dates, guest count, breakfast and staff note (availability); every other role gets full bookings. */
 export function useBookings(from: string, to: string) {
   const { me, version, toast } = useApp()
   const full = can(me?.role, 'clients')
