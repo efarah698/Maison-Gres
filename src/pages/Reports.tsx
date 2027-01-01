@@ -4,10 +4,11 @@ import { useApp } from '../lib/app'
 import type { Problem, ReservationFull } from '../lib/types'
 import { addDays, download, errMsg, fmtDate, money, nights, PAY_STYLE, resortDay, toCSV, toISO } from '../lib/util'
 import { PageHeader, PayBadge, Stat } from '../components/ui'
+import StockReport from '../components/StockReport'
 import { ProblemsPanel } from '../components/Problems'
 
-type Tab = 'occupancy' | 'financial' | 'clients' | 'movements' | 'problems'
-const TABS: [Tab, string][] = [['occupancy', 'Occupancy'], ['financial', 'Financial'], ['clients', 'Client list'], ['movements', 'Arrivals & departures'], ['problems', 'Problems']]
+type Tab = 'occupancy' | 'financial' | 'clients' | 'movements' | 'problems' | 'stock'
+const TABS: [Tab, string][] = [['occupancy', 'Occupancy'], ['financial', 'Financial'], ['clients', 'Client list'], ['movements', 'Arrivals & departures'], ['problems', 'Problems'], ['stock', 'Stock and purchases']]
 
 const monthStart = (d = new Date()) => toISO(new Date(d.getFullYear(), d.getMonth(), 1))
 const monthEnd = (d = new Date()) => toISO(new Date(d.getFullYear(), d.getMonth() + 1, 0))
@@ -98,7 +99,7 @@ export default function Reports() {
   return (
     <div>
       <PageHeader title="Reports" sub={`${fmtDate(from, { day: 'numeric', month: 'short', year: 'numeric' })} to ${fmtDate(to, { day: 'numeric', month: 'short', year: 'numeric' })}`}
-        actions={<><button className="btn-outline" onClick={exportCsv}>Export CSV</button><button className="btn-outline" onClick={() => window.print()}>Print / PDF</button></>} />
+        actions={<>{tab !== 'stock' && <button className="btn-outline" onClick={exportCsv}>Export CSV</button>}<button className="btn-outline" onClick={() => window.print()}>Print / PDF</button></>} />
 
       <div className="card p-3 mb-4 no-print flex flex-wrap items-end gap-3">
         <label><span className="label">From</span><input type="date" className="input" value={from} onChange={e => setFrom(e.target.value)} /></label>
@@ -171,6 +172,8 @@ export default function Reports() {
         </div>
         <ProblemsPanel problems={probs} lang="en" history onChanged={loadProblems} />
       </>)}
+
+      {tab === 'stock' && <StockReport from={from} to={to} />}
 
       {tab === 'movements' && (
         <div className="card overflow-x-auto"><table className="w-full text-sm">

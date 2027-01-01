@@ -72,7 +72,6 @@ This proves the protection is in the database, not just hidden buttons.
 - [ ] Kitchen sees only the kitchen stock, Reception only the reception stock
 - [ ] Manager > Office: the expense appears under the right business; a payment recorded on an Orea booking raises Orea's income
 - [ ] Manager: import an Excel inventory, then the same file again: the second time there is nothing to import
-- [ ] Reception and Kitchen have "Count the stock" on Mondays
 - [ ] Reception: send laundry, receive part of it, close the rest as missing; Manager and IT Admin get an alert
 
 ## Laundry stock (update 9)
@@ -86,6 +85,17 @@ This proves the protection is in the database, not just hidden buttons.
 - [ ] Maintenance enters 25% for the mezout → Manager and IT Admin get "Mezout level is low: 25%", and the number is red on the Staff page
 - [ ] Staff > Checklists > Mezout level: change the minimum to 20%, and the red goes away
 - [ ] Maintenance can't see or change the minimum
+
+## Stock by scan and factures (update 11)
+- [ ] On a real iPhone, from the Home Screen icon: Office > Stock > Take out opens the camera and reads a bottle
+- [ ] An unknown barcode asks for its item once; the second scan finds it. Two identical bottles in a row count twice
+- [ ] Camera refused: "take a photo of the barcode", typing the number and choosing from the list still work
+- [ ] "Who took what" shows the name, the quantity and the time
+- [ ] Import a facture: the expense and the stock change together; the same facture again is refused; a wrong total shows the difference
+- [ ] New items ask for their barcode after the import
+- [ ] Cancel the expense: the stock goes back
+- [ ] Manager > Reports > Stock and purchases: start + purchased - taken out = should be. Kitchen can't open it
+- [ ] Kitchen has "Count the liquor" on Mondays; Kitchen and Reception have "Count all the stock" on the 1st
 
 ## Phone reminders
 - [ ] iPhone: subscribed with **Remove Alerts OFF**; a booking for tomorrow shows an alert at 9:00 today

@@ -13,7 +13,7 @@ export async function readSheets(file: File): Promise<Sheet[]> {
   return [{ name: file.name, rows: csv(new TextDecoder(utf16 ? 'utf-16le' : 'utf-8').decode(b).replace(/^\uFEFF/, '')) }]
 }
 
-function csv(text: string): Cell[][] {
+export function csv(text: string): Cell[][] {
   const first = text.split('\n', 1)[0]
   const sep = [',', ';', '\t'].map(c => [c, first.split(c).length] as const).sort((a, b) => b[1] - a[1])[0][0]
   const rows: string[][] = [[]]

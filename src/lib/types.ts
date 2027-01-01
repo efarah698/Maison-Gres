@@ -50,7 +50,7 @@ export const can = (role: Role | undefined, p: Perm) => !!role && PERMS[role].in
 
 export const TEAMS: Team[] = ['housekeeping', 'maintenance', 'reception', 'kitchen']
 export const TEAM_LABEL: Record<Team, string> = { housekeeping: 'Cleaning', maintenance: 'Maintenance', reception: 'Reception', kitchen: 'Kitchen' }
-export type Frequency = 'daily' | 'weekly' | 'checkout' | 'arrival' | 'stay' | 'breakfast'
+export type Frequency = 'daily' | 'weekly' | 'monthly' | 'checkout' | 'arrival' | 'stay' | 'breakfast'
 export interface TaskTemplate {
   id: number; team: Team
   /** Somewhere that is not a unit, such as the public restroom. Empty = a general task. */
@@ -123,6 +123,19 @@ export interface StockRow { name: string; name_ar: string; category: string; mea
 export interface ImportResult { n: number; action: 'add' | 'update' | 'same' | 'newer' | 'measure'; had: number | null }
 export type MoveKind = 'in' | 'out' | 'count'
 export interface StockMove { id: number; item_id: number; kind: MoveKind; change: number; balance: number; note: string; done_by_name: string; done_at: string; day: string; imported: boolean }
+/** pack = how much one scan is, in the item's own measure: 1 for a bottle, 12 for a case of 12. */
+export interface StockBarcode { id: number; code: string; item_id: number; pack: number; added_by_name: string; added_at: string }
+export interface StockAlias { team: StockTeam; key: string; item_id: number }
+/** item = a stock item we have. new_item = add it. Neither = not stock: delivery, tax, a discount (negative). Amount in the currency of the facture. */
+export interface NewFactureLine { text: string; amount: number; qty?: number; item?: number; new_item?: { team: StockTeam; name: string; measure: string; category: string } }
+export interface NewFacture { business: Business; category_id: number; supplier: string; number: string; day: string; total: number; currency: string; /** How much of that currency is 1 of ours. */ rate: number; lines: NewFactureLine[]; photo: Blob | null; /** Save although the lines don't add up to the total. */ gap_ok: boolean; name: string }
+export interface Facture {
+  id: string; entry_id: string; supplier: string; number: string; currency: string; total: number; rate: number; gap: number
+  day: string; business: Business; amount: number; created_by_name: string; cancelled: boolean
+  lines: { text: string; item_id: number | null; qty: number | null; amount: number }[]
+}
+/** opening + bought - taken = what should be there. difference = what the counts corrected. counted_on null = not counted in this period. spent = from factures. */
+export interface StockReportRow { item_id: number; opening: number; bought: number; spent: number; taken: number; difference: number; closing: number; counted_on: string | null }
 export interface LinenItem { id: number; name: string; name_ar: string; active: boolean; /** false = counted, but never sent to the laundry. */ washed: boolean }
 export interface LaundryLine { item_id: number; sent: number; returned: number }
 /** owned = last count + bought - thrown away. null = never counted. */

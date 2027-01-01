@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
 import { useApp } from '../lib/app'
 import { L, type Lang } from '../lib/lang'
-import { can, stockTeams, type MoveKind, type StockItem, type StockMove, type StockTeam } from '../lib/types'
+import { can, stockTeams, type MoveKind, type StockBarcode, type StockItem, type StockMove, type StockTeam } from '../lib/types'
 import { errMsg, fmtDate, fmtDateTime, resortToday } from '../lib/util'
 import ListEditor from './ListEditor'
 import StockImport from './StockImport'
+import StockLog from './StockLog'
+import StockScan from './StockScan'
 import { useAction, useStaffName } from './TaskBits'
 import { Empty, Field, Modal } from './ui'
 
@@ -27,7 +30,15 @@ export default function Stock({ lang }: { lang: Lang }) {
   const [open, setOpen] = useState<number | null>(null)
   const [form, setForm] = useState<Draft | null>(null)
   const [importing, setImporting] = useState(false)
-  const load = useCallback(() => { api.listStock().then(setItems).catch(e => toast(errMsg(e), 'err')) }, [toast])
+  const act = me?.role === 'staff' || edit
+  const [scan, setScan] = useState<MoveKind | null>(null)
+  const [log, setLog] = useState(false)
+  const [codes, setCodes] = useState<StockBarcode[]>([])
+  const [newCode, setNewCode] = useState('') // scanned, and the manager is adding the item it belongs to
+  const load = useCallback(() => {
+    api.listStock().then(setItems).catch(e => toast(errMsg(e), 'err'))
+    api.listBarcodes().then(setCodes).catch(e => toast(errMsg(e), 'err'))
+  }, [toast])
   useEffect(() => { load() }, [load, version])
   if (!all) return <Empty>…</Empty>
   const items = all.filter(i => i.team === team)
@@ -40,10 +51,12 @@ export default function Stock({ lang }: { lang: Lang }) {
   return (
     <div>
       {teams.length > 1 && <div className="grid grid-cols-2 gap-2 mb-4 md:max-w-sm">{teams.map(t => { const n = all.filter(i => i.team === t && i.active && isLow(i)).length; return <button key={t} aria-pressed={team === t} className={team === t ? 'btn-primary' : 'btn-outline'} onClick={() => setTeam(t)}>{s.stockOf[t]}{n > 0 && <span className="badge bg-red-100 text-red-800">{n}</span>}</button> })}</div>}
+      {act && <div className="grid grid-cols-3 gap-2 mb-2 md:max-w-md">{(['out', 'in', 'count'] as const).map(k => <button key={k} className={`${k === 'out' ? 'btn-accent' : 'btn-primary'} !min-h-[60px] !px-2 flex-col !gap-0.5`} onClick={() => setScan(k)}><ScanIcon />{{ out: s.takeOut, in: s.putIn, count: s.count }[k]}</button>)}</div>}
+      <div className="flex flex-wrap gap-2 mb-4"><button className="btn-outline flex-1 md:flex-none" onClick={() => setLog(true)}>{s.whoTook}</button>{act && teams.length > 0 && (edit || me?.teams.includes('kitchen')) && <Link className="btn-outline flex-1 md:flex-none" to="/office/accounting?add=facture">{s.facture}</Link>}</div>
       <div className="flex flex-wrap gap-2 mb-4">
         <input className="input flex-1 min-w-[10rem]" type="search" placeholder={s.search} aria-label={s.search} value={find} onChange={e => setFind(e.target.value)} />
         <button aria-pressed={lowOnly} className={lowOnly ? 'btn-primary' : 'btn-outline'} onClick={() => setLowOnly(!lowOnly)}>{s.lowOnly(low)}</button>
-        {edit && <button className="btn-accent" onClick={() => setForm({ ...BLANK, team, qty: '', day: resortToday() })}>+ Add item</button>}
+        {edit && <button className="btn-accent" onClick={() => { setNewCode(''); setForm({ ...BLANK, team, qty: '', day: resortToday() }) }}>+ Add item</button>}
         {edit && <button className="btn-outline" onClick={() => setImporting(true)}>Import from Excel</button>}
       </div>
       {shown.length === 0 && <div className="card"><Empty>{s.noItems}{edit && items.length === 0 && ' Add them one by one, or import your inventory from Excel.'}</Empty></div>}
@@ -60,15 +73,22 @@ export default function Stock({ lang }: { lang: Lang }) {
           </section>
         ))}
       </div>
-      {cur && <Item i={cur} title={name(cur)} lang={lang} onClose={() => setOpen(null)} onChanged={load} onEdit={edit ? () => { setOpen(null); setForm(draft(cur)) } : undefined} />}
+      {scan && <StockScan kind={scan} team={team} items={all} codes={codes} lang={lang} onClose={() => setScan(null)} onChanged={load} onNew={edit ? code => { setScan(null); setNewCode(code); setForm({ ...BLANK, team, qty: '', day: resortToday() }) } : undefined} />}
+      {log && <StockLog team={team} items={all} lang={lang} onClose={() => setLog(false)} />}
+      {cur && <Item i={cur} codes={codes.filter(c => c.item_id === cur.id)} title={name(cur)} lang={lang} onClose={() => setOpen(null)} onChanged={load} onEdit={edit ? () => { setOpen(null); setForm(draft(cur)) } : undefined} />}
       {form && <ListEditor title="" rows={[]} blank={BLANK} start={form} onSave={async ({ id, qty, day, ...i }) => {
           const row = { ...i, category: i.category.trim(), measure: i.measure.trim(), minimum: Number(i.minimum) || 0 }
           if (id || !i.active) return api.saveStockItem({ ...row, id })
           const first = { ...row, qty: qty?.trim() ? Number(qty) : null }
           if ((await api.importStock(i.team, day!, [first], false))[0].action !== 'add') throw new Error('This item is already on the list.')
           await api.importStock(i.team, day!, [first], true); setTeam(i.team)
+          if (newCode) { // the item is saved either way; a barcode that fails is asked again at the next scan
+            const key = (x: string) => x.trim().replace(/\s+/g, ' ').toLowerCase()
+            try { await api.linkBarcode(newCode, (await api.listStock()).find(x => x.team === i.team && key(x.name) === key(i.name))!.id, 1, '') } catch (e) { toast(errMsg(e), 'err') }
+          }
         }} check={i => !i.id && i.qty?.trim() && !(Number(i.qty) >= 0) ? s.badQty : undefined} onClose={() => setForm(null)} onSaved={load}
         fields={(i, set) => <>
+          {!i.id && newCode && <p className="rounded-xl bg-sand-100 p-3 text-sm">Barcode <b className="tabular-nums">{newCode}</b> will be saved with this item, as 1 per scan.</p>}
           <Field label="Whose stock"><select className="input" value={i.team} onChange={e => set({ team: e.target.value as StockTeam })}><option value="reception">Reception</option><option value="kitchen">Kitchen</option></select></Field>
           <Field label="Group (e.g. Bathroom, Cleaning)"><input className="input" list="mg-stock-groups" maxLength={40} value={i.category} onChange={e => set({ category: e.target.value })} /></Field>
           <datalist id="mg-stock-groups">{categories.map(c => <option key={c} value={c} />)}</datalist>
@@ -86,7 +106,9 @@ export default function Stock({ lang }: { lang: Lang }) {
   )
 }
 
-function Item({ i, title, lang, onClose, onChanged, onEdit }: { i: StockItem; title: string; lang: Lang; onClose(): void; onChanged(): void; onEdit?(): void }) {
+const ScanIcon = () => <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden><path d="M3 8V5a1 1 0 0 1 1-1h3M17 4h3a1 1 0 0 1 1 1v3M21 16v3a1 1 0 0 1-1 1h-3M7 20H4a1 1 0 0 1-1-1v-3M7 8v8M10.5 8v8M13.5 8v8M17 8v8" /></svg>
+
+function Item({ i, codes, title, lang, onClose, onChanged, onEdit }: { i: StockItem; codes: StockBarcode[]; title: string; lang: Lang; onClose(): void; onChanged(): void; onEdit?(): void }) {
   const { me, toast } = useApp()
   const s = L[lang]
   const who = useStaffName()
@@ -118,6 +140,8 @@ function Item({ i, title, lang, onClose, onChanged, onEdit }: { i: StockItem; ti
           <button className="btn-accent w-full !min-h-[48px]" disabled={busy}>{busy ? s.sending : `${KIND[kind]}: ${s.send}`}</button>
         </form>}
         {onEdit && <button className="btn-outline w-full" onClick={onEdit}>Edit item</button>}
+        {codes.length > 0 && <div><h3 className="text-lg font-semibold">{s.codes}</h3>
+          <ul className="divide-y divide-sand-200">{codes.map(c => <li key={c.id} className="py-1.5 flex items-center justify-between gap-3"><span><span dir="ltr" className="tabular-nums">{c.code}</span><span className="block text-xs text-stone-700/60">{s.oneIs(c.pack)} {i.measure} · {c.added_by_name}</span></span>{onEdit && <button className="btn-danger" disabled={busy} onClick={() => run(() => api.unlinkBarcode(c.id), () => { toast(s.saved); onChanged() })}>{s.remove}</button>}</li>)}</ul></div>}
         <div><h3 className="text-lg font-semibold">{s.history}</h3>
           {moves?.length === 0 && <p className="text-stone-700/60">{s.noMoves}</p>}
           <ul className="divide-y divide-sand-200">{moves?.map(m => (

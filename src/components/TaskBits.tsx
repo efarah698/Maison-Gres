@@ -24,7 +24,7 @@ export function useAction() {
   return { busy, run }
 }
 
-export function PhotoInput({ photo, onPhoto, must, lang }: { photo: Blob | null; onPhoto(b: Blob): void; must?: boolean; lang: Lang }) {
+export function PhotoInput({ photo, onPhoto, must, lang, library }: { photo: Blob | null; onPhoto(b: Blob): void; must?: boolean; lang: Lang; /** Also allow a photo taken earlier. */ library?: boolean }) {
   const { toast } = useApp()
   const s = L[lang]
   const [url, setUrl] = useState<string | null>(null)
@@ -33,7 +33,7 @@ export function PhotoInput({ photo, onPhoto, must, lang }: { photo: Blob | null;
     {url && <img src={url} alt="" className="w-full max-h-64 object-contain rounded-xl bg-sand-100" />}
     <label className={`${must && !photo ? 'btn-accent' : 'btn-outline'} w-full cursor-pointer`}>
       {photo ? s.retake : must ? s.takePhoto : s.addPhoto}
-      <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={e => { const f = e.target.files?.[0]; if (f) shrinkPhoto(f).then(onPhoto).catch(() => toast(s.badPhoto, 'err')) }} />
+      <input type="file" accept="image/*" capture={library ? undefined : 'environment'} className="sr-only" onChange={e => { const f = e.target.files?.[0]; if (f) shrinkPhoto(f).then(onPhoto).catch(() => toast(s.badPhoto, 'err')) }} />
     </label>
   </>
 }

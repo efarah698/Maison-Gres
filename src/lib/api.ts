@@ -1,4 +1,4 @@
-import type { ImportResult, StockRow, StockTeam, Business, AccountCategory, AccountEntry, Laundry, LinenItem, LinenCount, LinenMove, LinenRow, LinenStock, MoveKind, NewEntry, StockItem, StockMove, Alert, Collection, NewProblem, Problem, ReceptionGuest, GuestMessage, AuditEntry, Availability, Client, Me, Payment, Profile, Reservation, ReservationFull, Role, Settings, Task, TaskReport, TaskTemplate, Team, Unit, UnitNote } from './types'
+import type { Facture, NewFacture, StockAlias, StockReportRow, StockBarcode, ImportResult, StockRow, StockTeam, Business, AccountCategory, AccountEntry, Laundry, LinenItem, LinenCount, LinenMove, LinenRow, LinenStock, MoveKind, NewEntry, StockItem, StockMove, Alert, Collection, NewProblem, Problem, ReceptionGuest, GuestMessage, AuditEntry, Availability, Client, Me, Payment, Profile, Reservation, ReservationFull, Role, Settings, Task, TaskReport, TaskTemplate, Team, Unit, UnitNote } from './types'
 import { supabaseApi } from './supabaseApi'
 import { demoApi } from './demoApi'
 
@@ -92,6 +92,23 @@ export interface Api {
   listMoves(itemId: number): Promise<StockMove[]>
   /** in = bought, out = used, count = the quantity really there now. */
   moveStock(itemId: number, kind: MoveKind, qty: number, note: string, name: string): Promise<void>
+  /** Who took or added what in one stock: the last 200, without imports. Latest first. */
+  listStockLog(team: StockTeam): Promise<StockMove[]>
+  /** Of every item this person may see. */
+  listBarcodes(): Promise<StockBarcode[]>
+  /** The first scan of a new barcode says which item it is. */
+  linkBarcode(code: string, itemId: number, pack: number, name: string): Promise<void>
+  /** Admin and Manager. The next scan asks again. */
+  unlinkBarcode(id: number): Promise<void>
+  /** How suppliers write our items, learned from earlier factures. */
+  listAliases(): Promise<StockAlias[]>
+  /** The expense and its stock in one step. Returns the items it touched. Kitchen, Admin and Manager. */
+  importFacture(f: NewFacture): Promise<{ item_id: number; is_new: boolean }[]>
+  /** Factures dated between two days, or the one of an expense. */
+  listFactures(which: { from: string; to: string } | { entry: string }): Promise<Facture[]>
+  /** Admin, Manager, Auditor. */
+  stockReport(from: string, to: string): Promise<StockReportRow[]>
+  listTaken(from: string, to: string): Promise<StockMove[]>
   /** Everything not back yet, and the last 100 finished ones. */
   listLaundry(): Promise<Laundry[]>
   listLinen(): Promise<LinenItem[]>

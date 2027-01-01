@@ -8,7 +8,7 @@ import { Field, Modal } from './ui'
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const FREQ: Record<Frequency, string> = {
-  daily: 'Every day', weekly: 'Every week', checkout: 'Each unit, on check-out day', arrival: 'Each unit, on arrival day', stay: 'Each occupied unit, every day of the stay', breakfast: 'Yes or No for each unit with breakfast, every morning',
+  daily: 'Every day', weekly: 'Every week', monthly: 'Every month, on the 1st', checkout: 'Each unit, on check-out day', arrival: 'Each unit, on arrival day', stay: 'Each occupied unit, every day of the stay', breakfast: 'Yes or No for each unit with breakfast, every morning',
 }
 type Draft = Omit<TaskTemplate, 'id'> & { id?: number }
 const when = (t: Draft) => `${t.frequency === 'weekly' ? `Every ${DAYS[t.weekday]}` : FREQ[t.frequency]}${t.months ? ` · ${[...t.months].sort((a, b) => a - b).map(m => MONTHS[m - 1]).join(', ')}` : ''}${t.photo_required ? ' · photo' : ''}${t.asks_level ? ` · level %${t.low_level ? `, alert at ${t.low_level}%` : ', no alert'}` : ''}`
@@ -22,7 +22,7 @@ export default function TaskTemplates({ onSaved }: { onSaved(): void }) {
   const load = () => api.listTaskTemplates().then(setList).catch(e => toast(errMsg(e), 'err'))
   useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const add = (team: Team, place = '', place_ar = '') => setF({ team, place, place_ar, title: '', title_ar: '', frequency: 'daily', weekday: 1, months: null, photo_required: false, asks_level: false, low_level: 30, sort: 100, active: true })
-  const site = f?.frequency === 'daily' || f?.frequency === 'weekly'
+  const site = f?.frequency === 'daily' || f?.frequency === 'weekly' || f?.frequency === 'monthly'
   const places = [...new Map(list.filter(t => t.place).map(t => [t.place, t.place_ar]))]
   async function save(e: React.FormEvent) {
     e.preventDefault(); if (!f) return

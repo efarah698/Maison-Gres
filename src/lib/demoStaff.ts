@@ -39,7 +39,8 @@ function templates(): TaskTemplate[] {
     T('reception', 'Keys collected from departures', 'استلام المفاتيح من المغادرين', 'daily', 20),
     T('kitchen', 'Breakfast served', 'تقديم الفطور', 'breakfast', 10),
     T('kitchen', 'Kitchen cleaned at closing (photo)', 'تنظيف المطبخ عند الإقفال (صورة)', 'daily', 30, { photo_required: true }),
-    ...(['reception', 'kitchen'] as const).map(t => T(t, 'Count the stock: open Stock, press Count on each item', 'جرد المخزون: افتح المخزون واضغط جرد لكل صنف', 'weekly', 90)),
+    T('kitchen', 'Count the liquor: open Stock, press Count, scan each bottle', 'جرد المشروبات الكحولية: افتح المخزون، اضغط جرد، وامسح كل صنف', 'weekly', 85),
+    ...(['reception', 'kitchen'] as const).map(t => T(t, 'Count all the stock: open Stock, press Count', 'جرد كل المخزون: افتح المخزون واضغط جرد', 'monthly', 90)),
     // Weekly tasks fall on today's weekday, so the demo's maintenance page is never empty
   ].map((t, i) => ({ ...t, id: i + 1, weekday: parseISO(resortToday()).getDay() }))
 }
@@ -73,7 +74,7 @@ export function demoStaff({ db, me, need, log, delay, settings }: Ctx): StaffApi
     const now = resortToday(), out: Task[] = []
     for (let d = to < now ? to : now; d >= from; d = addDays(d, -1)) for (const t of list) {
       if (!t.active || (t.months && !t.months.includes(Number(d.slice(5, 7))))) continue
-      const site = t.frequency === 'daily' || (t.frequency === 'weekly' && parseISO(d).getDay() === t.weekday)
+      const site = t.frequency === 'daily' || (t.frequency === 'weekly' && parseISO(d).getDay() === t.weekday) || (t.frequency === 'monthly' && d.endsWith('-01'))
       const ids = site ? [null] : [...new Set(db.reservations.filter(r => r.status === 'confirmed' && (
         (t.frequency === 'checkout' && r.check_out === d) || (t.frequency === 'arrival' && r.check_in === d) || (t.frequency === 'stay' && r.check_in < d && d < r.check_out) || (t.frequency === 'breakfast' && r.breakfast && r.check_in < d && d <= r.check_out))).map(r => r.unit_id))].sort()
       for (const unit_id of ids) {

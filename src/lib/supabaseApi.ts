@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Api } from './api'
-import type { ImportResult, AccountEntry, Business, Laundry, LinenCount, LinenMove, LinenStock, StockItem, StockMove, Availability, Client, Collection, Payment, Problem, ReceptionGuest, ReservationFull, Task, Unit } from './types'
+import type { Facture, StockReportRow, StockBarcode, ImportResult, AccountEntry, Business, Laundry, LinenCount, LinenMove, LinenStock, StockItem, StockMove, Availability, Client, Collection, Payment, Problem, ReceptionGuest, ReservationFull, Task, Unit } from './types'
 import { addDays, DEFAULT_EXTRA_BED_RATE, enrich, resortToday } from './util'
 import { forgetPush } from './push'
 import { DEFAULT_TEMPLATES } from './messaging'
@@ -131,7 +131,7 @@ export function supabaseApi(url: string, anonKey: string): Api {
       return ok(await sb.from('audit_log').select('*').order('created_at', { ascending: false }).limit(limit))
     },
     async exportAll() {
-      const tables = ['units', 'clients', 'reservations', 'payments', 'settings', 'guest_messages', 'profiles', 'task_templates', 'task_checks', 'problems', 'collections', 'account_categories', 'account_entries', 'stock_items', 'stock_moves', 'linen_items', 'laundry_batches', 'laundry_lines', 'linen_counts', 'linen_count_lines', 'linen_moves', 'audit_log'] as const
+      const tables = ['units', 'clients', 'reservations', 'payments', 'settings', 'guest_messages', 'profiles', 'task_templates', 'task_checks', 'problems', 'collections', 'account_categories', 'account_entries', 'stock_items', 'stock_moves', 'stock_barcodes', 'stock_aliases', 'factures', 'facture_lines', 'linen_items', 'laundry_batches', 'laundry_lines', 'linen_counts', 'linen_count_lines', 'linen_moves', 'audit_log'] as const
       const res = await Promise.all(tables.map(t => sb.from(t).select('*')))
       return { exported_at: new Date().toISOString(), ...Object.fromEntries(tables.map((t, i) => [t, ok(res[i])])) }
     },
@@ -213,6 +213,34 @@ export function supabaseApi(url: string, anonKey: string): Api {
       return rows.map(m => ({ ...m, change: Number(m.change), balance: Number(m.balance) }))
     },
     async moveStock(itemId, kind, qty, note, name) { await act('move_stock', { p_item: itemId, p_kind: kind, p_qty: qty, p_note: note, p_name: name || null }) },
+    async listStockLog(team) {
+      const rows = ok(await sb.from('stock_moves').select('*, item:stock_items!inner(team)').eq('item.team', team).eq('imported', false).order('id', { ascending: false }).limit(200)) as StockMove[]
+      return rows.map(m => ({ ...m, change: Number(m.change), balance: Number(m.balance) }))
+    },
+    async listBarcodes() { return (await pages<StockBarcode>((a, b) => sb.from('stock_barcodes').select('*').order('id').range(a, b))).map(b => ({ ...b, pack: Number(b.pack) })) },
+    async linkBarcode(code, itemId, pack, name) { ok(await sb.rpc('link_barcode', { p_code: code, p_item: itemId, p_pack: pack, p_name: name || null })) },
+    async unlinkBarcode(id) { ok(await sb.rpc('unlink_barcode', { p_id: id })) },
+    async listAliases() { return pages((a, b) => sb.from('stock_aliases').select('*').order('team').order('key').range(a, b)) },
+    async importFacture(f) {
+      const lines = f.lines.map(({ new_item, ...l }) => ({ ...l, ...new_item }))
+      return ok(await sb.rpc('import_facture', { p_business: f.business, p_category: f.category_id, p_supplier: f.supplier, p_number: f.number, p_day: f.day, p_total: f.total, p_currency: f.currency, p_rate: f.rate, p_lines: lines, p_photo: await upload(f.photo, 'receipts'), p_gap_ok: f.gap_ok, p_name: f.name || null }))
+    },
+    async listFactures(which) {
+      type Row = Omit<Facture, 'day' | 'business' | 'amount' | 'created_by_name' | 'cancelled'> & { entry: { day: string; business: Business; amount: number; created_by_name: string; cancelled_at: string | null } }
+      const rows = await pages<Row>((a, b) => {
+        const q = sb.from('factures').select('*, entry:account_entries!inner(day, business, amount, created_by_name, cancelled_at), lines:facture_lines(id, text, item_id, qty, amount)')
+        return ('entry' in which ? q.eq('entry_id', which.entry) : q.gte('entry.day', which.from).lte('entry.day', which.to)).order('id').order('id', { referencedTable: 'facture_lines' }).range(a, b)
+      })
+      return rows.map(({ entry: { cancelled_at, ...e }, ...f }) => ({ ...f, ...e, amount: Number(e.amount), total: Number(f.total), rate: Number(f.rate), gap: Number(f.gap), cancelled: !!cancelled_at, lines: f.lines.map(l => ({ ...l, qty: l.qty === null ? null : Number(l.qty), amount: Number(l.amount) })) })).sort((a, b) => b.day.localeCompare(a.day))
+    },
+    async stockReport(from, to) {
+      const rows = await pages<StockReportRow>((a, b) => sb.rpc('get_stock_report', { p_from: from, p_to: to }).order('item_id').range(a, b))
+      return rows.map(r => ({ ...r, opening: Number(r.opening), bought: Number(r.bought), spent: Number(r.spent), taken: Number(r.taken), difference: Number(r.difference), closing: Number(r.closing) }))
+    },
+    async listTaken(from, to) {
+      const rows = await pages<StockMove>((a, b) => sb.from('stock_moves').select('*').eq('kind', 'out').gte('day', from).lte('day', to).order('id').range(a, b))
+      return rows.map(m => ({ ...m, change: Number(m.change), balance: Number(m.balance) }))
+    },
     async listLaundry() {
       const q = () => sb.from('laundry_batches').select('*, lines:laundry_lines(item_id, sent, returned)').order('sent_at', { ascending: false })
       const [open, closed] = await Promise.all([q().eq('status', 'out'), q().neq('status', 'out').limit(100)])

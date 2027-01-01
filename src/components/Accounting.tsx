@@ -3,9 +3,11 @@ import { useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
 import { useApp } from '../lib/app'
 import { L, type Lang } from '../lib/lang'
-import { BUSINESS_LABEL, BUSINESSES, can, type AccountCategory, type AccountEntry, type Business, type EntryKind } from '../lib/types'
+import { BUSINESS_LABEL, BUSINESSES, can, type AccountCategory, type AccountEntry, type Business, type EntryKind, type Facture, type StockItem } from '../lib/types'
 import { download, errMsg, fmtDate, fmtDateTime, money, resortDay, resortToday, toCSV, toISO } from '../lib/util'
+import FactureImport from './FactureImport'
 import ListEditor from './ListEditor'
+import { FactureLines } from './StockReport'
 import { PhotoInput, Reason, TaskPhoto, useAction, useStaffName } from './TaskBits'
 import { Empty, Modal } from './ui'
 
@@ -25,8 +27,10 @@ export default function Accounting({ lang }: { lang: Lang }) {
   const [booked, setBooked] = useState<Record<Business, number>>({ gres: 0, orea: 0 })
   const [cats, setCats] = useState<AccountCategory[]>([])
   const [add, setAdd] = useState<EntryKind | null>(null)
+  const [facture, setFacture] = useState(false)
   const [params, setParams] = useSearchParams()
   // "+ Add a bill" on the home page lands here with the form open
+  useEffect(() => { if (params.get('add') === 'facture') { if (edit || me?.role === 'staff') setFacture(true); setParams({}, { replace: true }) } }, [params, setParams, edit, me])
   useEffect(() => { if (params.get('add') === 'bill') { if (edit) setAdd('expense'); setParams({}, { replace: true }) } }, [params, setParams, edit])
   const [biz, setBiz] = useState<Business | null>(null) // null = both
   const [open, setOpen] = useState<AccountEntry | null>(null)
@@ -62,7 +66,7 @@ export default function Accounting({ lang }: { lang: Lang }) {
   return (
     <div>
       {!full && <p className="text-sm text-stone-700/70 -mt-2 mb-4">{s.kitchenOnly}</p>}
-      {(edit || !full) && <div className="grid grid-cols-2 gap-2 mb-4 md:max-w-sm no-print"><button className={`btn-accent !min-h-[48px] ${edit ? '' : 'col-span-2'}`} onClick={() => setAdd('expense')}>{s.addExpense}</button>{edit && <button className="btn-primary !min-h-[48px]" onClick={() => setAdd('income')}>{s.addIncome}</button>}</div>}
+      {(edit || !full) && <div className="grid grid-cols-2 gap-2 mb-4 md:max-w-sm no-print"><button className={`btn-accent !min-h-[48px] ${edit ? '' : 'col-span-2'}`} onClick={() => setAdd('expense')}>{s.addExpense}</button>{edit && <button className="btn-primary !min-h-[48px]" onClick={() => setAdd('income')}>{s.addIncome}</button>}<button className="btn-outline col-span-2 !min-h-[48px]" onClick={() => setFacture(true)}>{s.addFacture}</button></div>}
       <div className="flex flex-wrap items-center gap-1 mb-4">
         <button className="btn-ghost !px-3 rtl:-scale-x-100 no-print" aria-label="Previous" onClick={() => move(-1)}>‹</button>
         <b className="text-sm min-w-[8rem] text-center">{year ? period : new Date(from + 'T12:00').toLocaleDateString(lang === 'ar' ? 'ar-LB' : 'en-GB', { month: 'long', year: 'numeric' })}</b>
@@ -109,6 +113,7 @@ export default function Accounting({ lang }: { lang: Lang }) {
       </>}
 
       {add && <EntryForm kind={add} cats={cats.filter(c => c.kind === add && c.active)} lang={lang} onClose={() => setAdd(null)} onSaved={day => { setAdd(null); toast(s.saved); if (!day.startsWith(period)) { setRows(null); setPeriod(day.slice(0, 7)) } else load() }} />}
+      {facture && <FactureImport cats={cats} lang={lang} onClose={() => setFacture(false)} onSaved={day => { setFacture(false); if (!day.startsWith(period)) { setRows(null); setPeriod(day.slice(0, 7)) } else load() }} />}
       {open && <EntryDetail e={open} category={catName(open.category_id)} lang={lang} onClose={() => setOpen(null)} onChanged={() => { setOpen(null); toast(s.saved); load() }} />}
       {setup && <ListEditor<Omit<AccountCategory, 'id'> & { id?: number }> title="Categories" rows={cats} blank={{ kind: 'expense', name: '', name_ar: '', kitchen: false, active: true }} info={c => `${c.kind === 'income' ? 'Income' : 'Expense'}${c.kitchen ? ' · the kitchen can use it' : ''}`}
         fields={(c, set) => <>
@@ -162,6 +167,8 @@ function EntryDetail({ e, category, lang, onClose, onChanged }: { e: AccountEntr
   const who = useStaffName()
   const { busy, run } = useAction()
   const [no, setNo] = useState(false)
+  const [fac, setFac] = useState<{ f: Facture; items: StockItem[] } | null>(null)
+  useEffect(() => { if (e.kind === 'expense') api.listFactures({ entry: e.id }).then(async ([f]) => { if (f) setFac({ f, items: await api.listStock() }) }).catch(() => { /* the expense itself is shown */ }) }, [e.id, e.kind])
   const mayCancel = !e.cancelled_at && (can(me?.role, 'edit') || (me?.role === 'staff' && e.created_by === me.id && resortDay(new Date(e.created_at)) === resortToday()))
   return (
     <Modal title={category} onClose={onClose}>
@@ -170,8 +177,9 @@ function EntryDetail({ e, category, lang, onClose, onChanged }: { e: AccountEntr
         {e.note && <p dir="auto" className="bg-sand-100 rounded-xl p-3 break-words">{e.note}</p>}
         <p>{s.addedBy} <b>{e.created_by_name}</b>, {fmtDateTime(e.created_at)}</p>
         {e.cancelled_at && <p dir="auto" className="bg-red-100 text-red-800 rounded-xl p-3 break-words"><b>{s.cancelled}</b>: {e.cancel_reason} ({e.cancelled_by_name}, {fmtDateTime(e.cancelled_at)})</p>}
+        {fac && <div><h3 className="text-lg font-semibold">{s.lines}</h3><FactureLines f={fac.f} items={fac.items} /></div>}
         <TaskPhoto path={e.photo_path} lang={lang} load={api.receiptUrl} />
-        {mayCancel && (no ? <>{who.field(lang)}<Reason label={s.whyCancel} send={s.cancelEntry} busy={busy} lang={lang} onCancel={() => setNo(false)} onSend={r => who.missing ? toast(s.needName, 'err') : run(() => api.cancelEntry(e.id, r, who.name), onChanged)} /></>
+        {mayCancel && (no ? <>{fac && <p className="rounded-xl bg-amber-100 text-amber-900 p-3">{s.cancelsStock}</p>}{who.field(lang)}<Reason label={s.whyCancel} send={s.cancelEntry} busy={busy} lang={lang} onCancel={() => setNo(false)} onSend={r => who.missing ? toast(s.needName, 'err') : run(() => api.cancelEntry(e.id, r, who.name), onChanged)} /></>
           : <button className="btn-danger w-full" onClick={() => setNo(true)}>{s.cancelEntry}</button>)}
       </div>
     </Modal>
