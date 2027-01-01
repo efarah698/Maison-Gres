@@ -355,5 +355,13 @@ insert into public.linen_items (name, name_ar)
 select * from (values ('Bed sheets', 'شراشف'), ('Duvet covers', 'أغطية لحاف'), ('Pillow cases', 'أوجه مخدّات'), ('Bath towels', 'مناشف حمّام'), ('Hand towels', 'مناشف يد'), ('Blankets', 'حرامات'), ('Bathrobes', 'أرواب حمّام')) v
 where not exists (select 1 from public.linen_items);
 
+-- 12. A weekly stock count for both teams, on Mondays. Edit it in Checklists. The audit log remembers that it was added,
+--     so running this file again never brings back a task you renamed or switched off.
+insert into public.task_templates (team, title, title_ar, frequency, weekday, sort)
+select v.team, 'Count the stock: open Stock, press Count on each item', 'جرد المخزون: افتح المخزون واضغط جرد لكل صنف', 'weekly', 1, 90
+from (values ('reception'), ('kitchen')) v(team)
+where not exists (select 1 from public.audit_log a where a.table_name = 'task_templates' and a.action = 'insert'
+  and a.after->>'team' = v.team and a.after->>'title' like 'Count the stock%');
+
 -- Last line on purpose: Supabase shows the result, so you can check which units belong to Orea.
 select name as unit, case business when 'orea' then 'Orea' else 'Maison Gres' end as business from public.units order by id;

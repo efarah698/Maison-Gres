@@ -71,6 +71,7 @@ This proves the protection is in the database, not just hidden buttons.
 - [ ] Kitchen: an expense can't be saved without choosing Maison Gres or Orea, or without a photo of the bill; **no** income, profit or salaries anywhere
 - [ ] Kitchen sees only the kitchen stock, Reception only the reception stock
 - [ ] Manager > Office: the expense appears under the right business; a payment recorded on an Orea booking raises Orea's income
+- [ ] Reception and Kitchen have "Count the stock" on Mondays
 - [ ] Reception: send laundry, receive part of it, close the rest as missing; Manager and IT Admin get an alert
 
 ## Phone reminders

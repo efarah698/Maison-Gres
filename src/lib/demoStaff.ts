@@ -39,6 +39,7 @@ function templates(): TaskTemplate[] {
     T('reception', 'Keys collected from departures', 'استلام المفاتيح من المغادرين', 'daily', 20),
     T('kitchen', 'Breakfast served', 'تقديم الفطور', 'breakfast', 10),
     T('kitchen', 'Kitchen cleaned at closing (photo)', 'تنظيف المطبخ عند الإقفال (صورة)', 'daily', 30, { photo_required: true }),
+    ...(['reception', 'kitchen'] as const).map(t => T(t, 'Count the stock: open Stock, press Count on each item', 'جرد المخزون: افتح المخزون واضغط جرد لكل صنف', 'weekly', 90)),
     // Weekly tasks fall on today's weekday, so the demo's maintenance page is never empty
   ].map((t, i) => ({ ...t, id: i + 1, weekday: parseISO(resortToday()).getDay() }))
 }
