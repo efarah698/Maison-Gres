@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Api } from './api'
-import type { AccountEntry, Business, Laundry, StockItem, StockMove, Availability, Client, Collection, Payment, Problem, ReceptionGuest, ReservationFull, Task, Unit } from './types'
+import type { ImportResult, AccountEntry, Business, Laundry, StockItem, StockMove, Availability, Client, Collection, Payment, Problem, ReceptionGuest, ReservationFull, Task, Unit } from './types'
 import { addDays, DEFAULT_EXTRA_BED_RATE, enrich, resortToday } from './util'
 import { forgetPush } from './push'
 import { DEFAULT_TEMPLATES } from './messaging'
@@ -198,6 +198,15 @@ export function supabaseApi(url: string, anonKey: string): Api {
     async saveStockItem({ id, team, name, name_ar, category, measure, minimum, active }) {
       const row = { team, name, name_ar, category, measure, minimum, active }
       ok(id ? await sb.from('stock_items').update(row).eq('id', id) : await sb.from('stock_items').insert(row))
+    },
+    async importStock(team, day, rows, save) {
+      const list = rows.map(({ name, name_ar, category, measure, minimum, qty }) => ({ name, name_ar, category, measure, minimum, qty }))
+      const out: ImportResult[] = []
+      for (let i = 0; i < list.length; i += 1000) { // one answer holds 1000 rows at most
+        const part = ok(await sb.rpc('import_stock', { p_team: team, p_day: day, p_rows: list.slice(i, i + 1000), p_save: save })) as ImportResult[]
+        out.push(...part.map(r => ({ ...r, n: r.n + i, had: r.had == null ? null : Number(r.had) })))
+      }
+      return out
     },
     async listMoves(itemId) {
       const rows = ok(await sb.from('stock_moves').select('*').eq('item_id', itemId).order('id', { ascending: false }).limit(50)) as StockMove[]

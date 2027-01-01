@@ -78,6 +78,12 @@ create table if not exists public.stock_moves (
   done_by_name text not null,
   done_at timestamptz not null default now()
 );
+-- "day" is the day the quantity is about: an inventory counted last week is imported with last week's date.
+alter table public.stock_items add column if not exists counted_on date; -- last inventory or count
+alter table public.stock_moves add column if not exists day date not null default public.resort_day(now()), add column if not exists imported boolean not null default false;
+-- "Toilet  Paper " and "toilet paper" are the same item
+create or replace function public.stock_key(p text) returns text language sql immutable set search_path = public as $$ select lower(regexp_replace(trim(p), '\s+', ' ', 'g')) $$;
+create unique index if not exists stock_items_once on public.stock_items (team, public.stock_key(name));
 create index if not exists stock_moves_item_idx on public.stock_moves (item_id, id desc);
 
 -- 4. Laundry: what went out to be washed, and what came back.
@@ -233,7 +239,7 @@ begin
   if p_kind = 'out' and p_qty > i.qty then raise exception 'The app shows only % %. If that is wrong, use Count.', trim_scale(i.qty), i.measure; end if;
   v_new := case p_kind when 'in' then i.qty + p_qty when 'out' then i.qty - p_qty else p_qty end;
   v_name := public.actor_name(p_name);
-  update public.stock_items set qty = v_new where id = i.id;
+  update public.stock_items set qty = v_new, counted_on = case when p_kind = 'count' then public.resort_day(now()) else counted_on end where id = i.id;
   insert into public.stock_moves (item_id, kind, change, balance, note, done_by, done_by_name)
   values (i.id, p_kind, v_new - i.qty, v_new, left(coalesce(trim(p_note), ''), 200), auth.uid(), v_name);
   if i.minimum > 0 and v_new <= i.minimum and i.qty > i.minimum then
@@ -241,6 +247,51 @@ begin
   elsif v_new > i.minimum then
     update public.alerts set read_at = now() where ref = 'stock|' || i.id and read_at is null; -- bought again
   end if;
+end $$;
+
+-- An inventory from Excel, or one item added by hand with its quantity. p_save = false only says what would happen.
+-- p_rows: [{"name", "name_ar", "category", "measure", "minimum", "qty"}, ...]. An empty qty adds the item without counting it.
+--   add: new item. update: the quantity changes. same: nothing to change. measure: counted in something else here, so it is left alone.
+--   newer: this item was counted or used in the app on that day or later, so an old inventory must not overwrite it.
+create or replace function public.import_stock(p_team text, p_day date, p_rows jsonb, p_save boolean default false)
+returns table (n int, action text, had numeric)
+language plpgsql security definer set search_path = public as $$
+#variable_conflict use_column
+declare x record; i public.stock_items; v_id int; v_action text; v_qty numeric; v_name text := public.actor_name(null);
+begin
+  if not public.has_role('admin', 'manager') then raise exception 'Your role is not allowed to do that.' using errcode = '42501'; end if;
+  if p_team is null or p_team not in ('reception', 'kitchen') then raise exception 'Choose reception or kitchen.'; end if;
+  if p_day is null or p_day > public.resort_day(now()) then raise exception 'The date can''t be in the future.'; end if;
+  if jsonb_array_length(p_rows) > 3000 then raise exception 'Too many rows. Import up to 3000 at a time.'; end if;
+  perform pg_advisory_xact_lock(hashtext('stock' || p_team));
+  for x in select (e.ord - 1)::int as n, r.* from jsonb_array_elements(p_rows) with ordinality e(row, ord),
+      jsonb_to_record(e.row) as r(name text, name_ar text, category text, measure text, minimum numeric, qty numeric) order by e.ord loop
+    if public.stock_key(coalesce(x.name, '')) = '' or length(trim(x.name)) > 80 then raise exception 'Row %: check the name.', x.n + 1; end if;
+    v_qty := round(x.qty, 2);
+    if v_qty < 0 or v_qty > 1000000 or x.minimum < 0 or x.minimum > 1000000 then raise exception '%: check the quantity.', x.name; end if;
+    v_action := null;
+    select * into i from public.stock_items s where s.team = p_team and public.stock_key(s.name) = public.stock_key(x.name) for update;
+    if i.id is null then v_action := 'add';
+    elsif coalesce(trim(x.measure), '') <> '' and public.stock_key(x.measure) <> public.stock_key(i.measure) then v_action := 'measure';
+    elsif v_qty is null then v_action := 'same';
+    elsif exists (select 1 from public.stock_moves m where m.item_id = i.id and (m.day > p_day or (m.day = p_day and not m.imported))) then v_action := 'newer';
+    elsif v_qty = i.qty and i.counted_on is not distinct from p_day then v_action := 'same';
+    else v_action := 'update'; end if;
+    if p_save and v_action in ('add', 'update') then
+      v_id := i.id;
+      if v_action = 'add' then
+        insert into public.stock_items (team, name, name_ar, category, measure, minimum)
+        values (p_team, trim(x.name), left(coalesce(trim(x.name_ar), ''), 80), left(coalesce(trim(x.category), ''), 40), left(coalesce(nullif(trim(x.measure), ''), 'pcs'), 20), coalesce(x.minimum, 0)) returning id into v_id;
+      end if;
+      if v_qty is not null then
+        insert into public.stock_moves (item_id, kind, change, balance, note, done_by, done_by_name, day, imported)
+        values (v_id, 'count', v_qty - coalesce(i.qty, 0), v_qty, 'Inventory', auth.uid(), v_name, p_day, true);
+        update public.stock_items set qty = v_qty, counted_on = p_day where id = v_id;
+      end if;
+    end if;
+    n := x.n; action := v_action; had := i.qty;
+    return next;
+  end loop;
 end $$;
 
 -- 9. Laundry functions. p_lines: [{"item": 1, "qty": 4}, ...]
@@ -304,7 +355,7 @@ end $$;
 
 -- 10. Who may call what
 do $$ declare f text; begin
-  foreach f in array array['kitchen_receipt(text)', 'get_office_settings()', 'add_entry(text,text,int,numeric,date,text,text,text)', 'cancel_entry(uuid,text,text)', 'move_stock(int,text,numeric,text,text)',
+  foreach f in array array['kitchen_receipt(text)', 'get_office_settings()', 'add_entry(text,text,int,numeric,date,text,text,text)', 'cancel_entry(uuid,text,text)', 'move_stock(int,text,numeric,text,text)', 'stock_key(text)', 'import_stock(text,date,jsonb,boolean)',
     'send_laundry(jsonb,int,text,text)', 'receive_laundry(uuid,jsonb,boolean,text,text)', 'cancel_laundry(uuid,text)'] loop
     execute 'revoke execute on function public.' || f || ' from public, anon';
     execute 'grant execute on function public.' || f || ' to authenticated';
@@ -330,27 +381,12 @@ select * from (values
   ('income', 'Events', 'مناسبات', false),
   ('income', 'Other income', 'مداخيل أخرى', false)
 ) v where not exists (select 1 from public.account_categories);
-insert into public.stock_items (team, name, name_ar, category, measure, minimum)
-select * from (values
-  ('reception', 'Toilet paper', 'ورق تواليت', 'Bathroom', 'rolls', 24),
-  ('reception', 'Soap', 'صابون', 'Bathroom', 'pcs', 20),
-  ('reception', 'Shampoo', 'شامبو', 'Bathroom', 'pcs', 20),
-  ('reception', 'Floor cleaner', 'منظّف أرض', 'Cleaning', 'bottles', 3),
-  ('reception', 'Bleach', 'كلور', 'Cleaning', 'bottles', 3),
-  ('reception', 'Garbage bags', 'أكياس نفايات', 'Cleaning', 'rolls', 5),
-  ('reception', 'Laundry detergent', 'مسحوق غسيل', 'Cleaning', 'kg', 5),
-  ('reception', 'Drinking water', 'مياه شرب', 'Guests', 'packs', 6),
-  ('reception', 'Firewood', 'حطب', 'Guests', 'bags', 10),
-  ('reception', 'Light bulbs', 'لمبات', 'Maintenance', 'pcs', 5),
-  ('kitchen', 'Coffee', 'قهوة', 'Breakfast', 'kg', 2),
-  ('kitchen', 'Tea', 'شاي', 'Breakfast', 'boxes', 2),
-  ('kitchen', 'Sugar', 'سكّر', 'Breakfast', 'kg', 3),
-  ('kitchen', 'Eggs', 'بيض', 'Fresh', 'pcs', 30),
-  ('kitchen', 'Milk', 'حليب', 'Fresh', 'liters', 6),
-  ('kitchen', 'Labneh and cheese', 'لبنة وجبنة', 'Fresh', 'kg', 2),
-  ('kitchen', 'Olive oil', 'زيت زيتون', 'Cooking', 'liters', 3),
-  ('kitchen', 'Gas bottles', 'قوارير غاز', 'Cooking', 'pcs', 1)
-) v where not exists (select 1 from public.stock_items);
+-- Stock starts empty: add items in the app, or import an inventory from Excel.
+-- An earlier copy of this file added example items. Remove those, and only those nobody has touched.
+delete from public.stock_items i where i.qty = 0 and i.counted_on is null
+  and not exists (select 1 from public.stock_moves m where m.item_id = i.id)
+  and not exists (select 1 from public.audit_log a where a.table_name = 'stock_items' and a.record_id = i.id::text and a.actor_id is not null)
+  and exists (select 1 from public.audit_log a where a.table_name = 'stock_items' and a.record_id = i.id::text and a.action = 'insert' and a.actor_id is null);
 insert into public.linen_items (name, name_ar)
 select * from (values ('Bed sheets', 'شراشف'), ('Duvet covers', 'أغطية لحاف'), ('Pillow cases', 'أوجه مخدّات'), ('Bath towels', 'مناشف حمّام'), ('Hand towels', 'مناشف يد'), ('Blankets', 'حرامات'), ('Bathrobes', 'أرواب حمّام')) v
 where not exists (select 1 from public.linen_items);

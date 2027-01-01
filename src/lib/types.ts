@@ -111,9 +111,15 @@ export interface AccountEntry {
 }
 export interface NewEntry { business: Business; kind: EntryKind; category_id: number; amount: number; day: string; note: string; photo: Blob | null; name: string }
 /** minimum: alert when the quantity falls to this. 0 = no alert. */
-export interface StockItem { id: number; team: StockTeam; name: string; name_ar: string; category: string; measure: string; minimum: number; qty: number; active: boolean }
+export interface StockItem { id: number; team: StockTeam; name: string; name_ar: string; category: string; measure: string; minimum: number; qty: number; active: boolean
+  /** Day of the last inventory or count. */
+  counted_on: string | null }
+/** One item to import. qty null = add it without counting. */
+export interface StockRow { name: string; name_ar: string; category: string; measure: string; minimum: number | null; qty: number | null }
+/** add, update: done. same: nothing to change. newer: counted or used in the app since. measure: counted in something else in the app. */
+export interface ImportResult { n: number; action: 'add' | 'update' | 'same' | 'newer' | 'measure'; had: number | null }
 export type MoveKind = 'in' | 'out' | 'count'
-export interface StockMove { id: number; item_id: number; kind: MoveKind; change: number; balance: number; note: string; done_by_name: string; done_at: string }
+export interface StockMove { id: number; item_id: number; kind: MoveKind; change: number; balance: number; note: string; done_by_name: string; done_at: string; day: string; imported: boolean }
 export interface LinenItem { id: number; name: string; name_ar: string; active: boolean }
 export interface LaundryLine { item_id: number; sent: number; returned: number }
 /** missing = closed, but some pieces never came back. */

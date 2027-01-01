@@ -1,8 +1,8 @@
 import type { Api } from './api'
-import type { Business, Reservation, Settings, StockTeam, AccountCategory, AccountEntry, EntryKind, Laundry, LinenItem, Me, Payment, Role, StockItem, StockMove, Team, Unit } from './types'
+import type { ImportResult, Business, Reservation, Settings, StockTeam, AccountCategory, AccountEntry, EntryKind, Laundry, LinenItem, Me, Payment, Role, StockItem, StockMove, Team, Unit } from './types'
 import { addDays, resortDay, resortToday } from './util'
 
-export type OfficeApi = Pick<Api, 'listEntries' | 'bookingIncome' | 'addEntry' | 'cancelEntry' | 'receiptUrl' | 'listCategories' | 'saveCategory' | 'listStock' | 'saveStockItem' | 'listMoves' | 'moveStock'
+export type OfficeApi = Pick<Api, 'listEntries' | 'bookingIncome' | 'addEntry' | 'cancelEntry' | 'receiptUrl' | 'listCategories' | 'saveCategory' | 'listStock' | 'saveStockItem' | 'importStock' | 'listMoves' | 'moveStock'
   | 'listLaundry' | 'listLinen' | 'saveLinen' | 'sendLaundry' | 'receiveLaundry' | 'cancelLaundry'>
 interface Ctx {
   db: { payments: Payment[]; units: Unit[]; reservations: Reservation[] }; settings(): Settings; me(): Me; need(...r: Role[]): void; delay<T>(v: T): Promise<T>
@@ -68,12 +68,12 @@ export function demoOffice({ db, settings, me, need, delay, log, who, boss, inTe
     ['kitchen', 'Labneh and cheese', 'لبنة وجبنة', 'Fresh', 'kg', 2, 3],
     ['kitchen', 'Olive oil', 'زيت زيتون', 'Cooking', 'liters', 3, 4],
     ['kitchen', 'Gas bottles', 'قوارير غاز', 'Cooking', 'pcs', 1, 2],
-  ] as [StockTeam, string, string, string, string, number, number][]).map(([team, name, name_ar, category, measure, minimum, qty], i) => ({ id: i + 1, team, name, name_ar, category, measure, minimum, qty, active: true }))
+  ] as [StockTeam, string, string, string, string, number, number][]).map(([team, name, name_ar, category, measure, minimum, qty], i) => ({ id: i + 1, team, name, name_ar, category, measure, minimum, qty, active: true, counted_on: addDays(now, -20) }))
   const moves: StockMove[] = []
   for (const s of stock) {
     const buy = s.minimum * 2
-    moves.push({ id: ++n, item_id: s.id, kind: 'count', change: s.qty + 6 - buy, balance: s.qty + 6 - buy, note: 'First count', done_by_name: 'Front desk manager', done_at: at(20) })
-    moves.push({ id: ++n, item_id: s.id, kind: 'in', change: buy, balance: s.qty + 6, note: '', done_by_name: s.team === 'kitchen' ? 'Sami' : 'Maya', done_at: at(6) }, { id: ++n, item_id: s.id, kind: 'out', change: -6, balance: s.qty, note: '', done_by_name: s.team === 'kitchen' ? 'Sami' : 'Maya', done_at: at(1) })
+    moves.push({ id: ++n, item_id: s.id, kind: 'count', change: s.qty + 6 - buy, balance: s.qty + 6 - buy, note: 'First count', done_by_name: 'Front desk manager', done_at: at(20), day: addDays(now, -20), imported: false })
+    moves.push({ id: ++n, item_id: s.id, kind: 'in', change: buy, balance: s.qty + 6, note: '', done_by_name: s.team === 'kitchen' ? 'Sami' : 'Maya', done_at: at(6), day: addDays(now, -6), imported: false }, { id: ++n, item_id: s.id, kind: 'out', change: -6, balance: s.qty, note: '', done_by_name: s.team === 'kitchen' ? 'Sami' : 'Maya', done_at: at(1), day: addDays(now, -1), imported: false })
   }
 
   const linen: LinenItem[] = [['Bed sheets', 'شراشف'], ['Duvet covers', 'أغطية لحاف'], ['Pillow cases', 'أوجه مخدّات'], ['Bath towels', 'مناشف حمّام'], ['Hand towels', 'مناشف يد'], ['Blankets', 'حرامات'], ['Bathrobes', 'أرواب حمّام']]
@@ -93,6 +93,7 @@ export function demoOffice({ db, settings, me, need, delay, log, who, boss, inTe
     log(i >= 0 ? 'update' : 'insert', table, String(next.id), list[i] ?? null, next)
     if (i >= 0) list[i] = next; else list.push(next)
   }
+  const same = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase()
   const batch = (bid: string) => batches.find(b => b.id === bid)!
 
   return {
@@ -129,7 +130,25 @@ export function demoOffice({ db, settings, me, need, delay, log, who, boss, inTe
     async saveCategory(c) { save(cats, 'account_categories', c) },
 
     async listStock() { return delay([...stock].filter(i => sees(i.team)).sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name))) },
-    async saveStockItem(i) { save(stock, 'stock_items', { qty: 0, ...stock.find(x => x.id === i.id), ...i }) },
+    async saveStockItem(i) { if (stock.some(x => x.id !== i.id && x.team === i.team && same(x.name, i.name))) throw new Error('This item is already on the list.'); save(stock, 'stock_items', { qty: 0, counted_on: null, ...stock.find(x => x.id === i.id), ...i }) },
+    async importStock(team, day, rows, keep) {
+      need('admin', 'manager')
+      if (!day || day > resortToday()) throw new Error("The date can't be in the future.")
+      return delay(rows.map((r, k): ImportResult => {
+        const i = stock.find(x => x.team === team && same(x.name, r.name)), had = i?.qty ?? null
+        const action = !i ? 'add' : r.measure && !same(r.measure, i.measure) ? 'measure' : r.qty === null ? 'same'
+          : moves.some(m => m.item_id === i.id && (m.day > day || (m.day === day && !m.imported))) ? 'newer' : r.qty === i.qty && i.counted_on === day ? 'same' : 'update'
+        if (keep && (action === 'add' || action === 'update')) {
+          const item = i ?? { id: stock.length + 1, team, name: r.name.trim(), name_ar: r.name_ar, category: r.category, measure: r.measure || 'pcs', minimum: r.minimum ?? 0, qty: 0, active: true, counted_on: null }
+          if (!i) { stock.push(item); log('insert', 'stock_items', String(item.id), null, item) }
+          if (r.qty !== null) {
+            moves.push({ id: ++n, item_id: item.id, kind: 'count', change: Math.round((r.qty - item.qty) * 100) / 100, balance: r.qty, note: 'Inventory', done_by_name: who(), done_at: new Date().toISOString(), day, imported: true })
+            item.qty = r.qty; item.counted_on = day
+          }
+        }
+        return { n: k, action, had }
+      }))
+    },
     async listMoves(itemId) { return delay(sees(stock.find(i => i.id === itemId)!.team) ? moves.filter(m => m.item_id === itemId).sort((a, b) => b.id - a.id) : []) },
     async moveStock(itemId, kind, qty, note, name) {
       const i = stock.find(x => x.id === itemId)!; acts(i.team)
@@ -137,7 +156,8 @@ export function demoOffice({ db, settings, me, need, delay, log, who, boss, inTe
       if (kind === 'out' && qty > i.qty) throw new Error(`The app shows only ${i.qty} ${i.measure}. If that is wrong, use Count.`)
       const old = i.qty
       i.qty = Math.round((kind === 'in' ? old + qty : kind === 'out' ? old - qty : qty) * 100) / 100
-      moves.push({ id: ++n, item_id: itemId, kind, change: Math.round((i.qty - old) * 100) / 100, balance: i.qty, note: note.trim(), done_by_name: who(name), done_at: new Date().toISOString() })
+      moves.push({ id: ++n, item_id: itemId, kind, change: Math.round((i.qty - old) * 100) / 100, balance: i.qty, note: note.trim(), done_by_name: who(name), done_at: new Date().toISOString(), day: resortToday(), imported: false })
+      if (kind === 'count') i.counted_on = resortToday()
       if (i.minimum > 0 && i.qty <= i.minimum && old > i.minimum) tell(['manager', 'admin'], [], `stock|${i.id}`, `${i.name}: running low`, `${i.qty} ${i.measure} left (minimum ${i.minimum}). Recorded by ${who(name)}.`)
       else if (i.qty > i.minimum) settle(`stock|${i.id}`)
     },

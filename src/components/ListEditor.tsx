@@ -6,8 +6,10 @@ import { Field, Modal } from './ui'
 interface Row { id?: number; name: string; name_ar: string; active: boolean }
 
 /** Admin and Manager edit a list: add, rename, switch off. Nothing is deleted, so the history keeps its names. */
-export default function ListEditor<T extends Row>({ title, rows, blank, info, fields, start, onSave, onClose, onSaved }: {
-  title: string; rows: T[]; blank: T; info?(r: T): string; fields?(r: T, set: (patch: Partial<T>) => void): ReactNode
+export default function ListEditor<T extends Row>({ title, rows, blank, info, fields, check, start, onSave, onClose, onSaved }: {
+  title: string; rows: T[]; blank: T; info?(r: T): string; /** Checked before saving: the message to show, or nothing. */
+  check?(r: T): string | undefined
+  fields?(r: T, set: (patch: Partial<T>) => void): ReactNode
   /** Open directly on this row. */
   start?: T; onSave(r: T): Promise<void>; onClose(): void; onSaved(): void
 }) {
@@ -17,6 +19,8 @@ export default function ListEditor<T extends Row>({ title, rows, blank, info, fi
   const back = () => start ? onClose() : setF(null)
   const save = (e: React.FormEvent) => {
     e.preventDefault(); if (!f) return
+    const wrong = check?.(f)
+    if (wrong) return toast(wrong, 'err')
     run(() => onSave({ ...f, name: f.name.trim(), name_ar: f.name_ar.trim() }), () => { toast('Saved'); onSaved(); back() })
   }
   const set = (patch: Partial<T>) => setF(x => x && { ...x, ...patch })

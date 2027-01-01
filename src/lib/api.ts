@@ -1,4 +1,4 @@
-import type { Business, AccountCategory, AccountEntry, Laundry, LinenItem, MoveKind, NewEntry, StockItem, StockMove, Alert, Collection, NewProblem, Problem, ReceptionGuest, GuestMessage, AuditEntry, Availability, Client, Me, Payment, Profile, Reservation, ReservationFull, Role, Settings, Task, TaskReport, TaskTemplate, Team, Unit, UnitNote } from './types'
+import type { ImportResult, StockRow, StockTeam, Business, AccountCategory, AccountEntry, Laundry, LinenItem, MoveKind, NewEntry, StockItem, StockMove, Alert, Collection, NewProblem, Problem, ReceptionGuest, GuestMessage, AuditEntry, Availability, Client, Me, Payment, Profile, Reservation, ReservationFull, Role, Settings, Task, TaskReport, TaskTemplate, Team, Unit, UnitNote } from './types'
 import { supabaseApi } from './supabaseApi'
 import { demoApi } from './demoApi'
 
@@ -85,7 +85,9 @@ export interface Api {
   saveCategory(c: Omit<AccountCategory, 'id'> & { id?: number }): Promise<void>
   listStock(): Promise<StockItem[]>
   /** The quantity is never saved here: it changes only through moveStock. */
-  saveStockItem(i: Omit<StockItem, 'id' | 'qty'> & { id?: number }): Promise<void>
+  saveStockItem(i: Omit<StockItem, 'id' | 'qty' | 'counted_on'> & { id?: number }): Promise<void>
+  /** An inventory, or one new item with its quantity. save = false only says what would happen. Admin and Manager. */
+  importStock(team: StockTeam, day: string, rows: StockRow[], save: boolean): Promise<ImportResult[]>
   /** Latest first. */
   listMoves(itemId: number): Promise<StockMove[]>
   /** in = bought, out = used, count = the quantity really there now. */
