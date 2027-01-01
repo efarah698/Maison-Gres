@@ -5,3 +5,6 @@ dist
 .env.*.local
 supabase/.temp
 .DS_Store
+# Inventory and other Excel files stay out of this public repository
+*.xls
+*.xlsx
