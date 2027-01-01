@@ -44,6 +44,8 @@ create table if not exists public.linen_moves (
 -- Added after the first copy of this file, so that running it again is enough
 alter table public.linen_counts add column if not exists imported boolean not null default false; -- from Excel: only the totals are known
 alter table public.linen_items add column if not exists washed boolean not null default true;     -- false = counted, but never sent to the laundry (a folding bed)
+alter table public.linen_count_lines add column if not exists added_by_name text; -- an item counted later than the rest
+alter table public.linen_count_lines add column if not exists added_at timestamptz;
 grant insert (washed), update (washed) on public.linen_items to authenticated;
 
 -- 2. Access: read only. Every change goes through the functions below.
@@ -68,7 +70,7 @@ language sql stable security definer set search_path = public as $$
     (c.total + coalesce((select sum(case m.kind when 'in' then m.qty else -m.qty end) from public.linen_moves m where m.item_id = i.id and m.done_at > c.counted_at), 0))::int,
     coalesce((select sum(l.sent - l.returned) from public.laundry_lines l join public.laundry_batches b on b.id = l.batch_id where b.status = 'out' and l.item_id = i.id), 0)::int
   from public.linen_items i
-  left join lateral (select l.rooms + l.here + l.out as total, k.counted_at from public.linen_count_lines l join public.linen_counts k on k.id = l.count_id
+  left join lateral (select l.rooms + l.here + l.out as total, coalesce(l.added_at, k.counted_at) as counted_at from public.linen_count_lines l join public.linen_counts k on k.id = l.count_id
     where l.item_id = i.id and k.cancelled_at is null order by k.counted_at desc limit 1) c on true
   where public.has_role('admin', 'manager', 'auditor') or public.in_team('reception')
 $$;
@@ -180,9 +182,31 @@ begin
   perform public.send_alert(array['manager', 'admin'], '{}', 'laundry|linen|' || v_id, 'Laundry stock: first count done', 'Imported from Excel by ' || v_name || '.');
 end $$;
 
--- 8. Who may call what
+-- 8. One item that has no number yet gets its first one, without counting everything again. It joins the latest count.
+create or replace function public.count_linen_item(p_item int, p_rooms int, p_here int, p_out int, p_name text default null) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_count uuid; v_name text; v_item text; s record;
+begin
+  if not (public.has_role('admin', 'manager') or public.in_team('reception')) then
+    raise exception 'Your role is not allowed to do that.' using errcode = '42501';
+  end if;
+  if p_rooms is null or p_here is null or p_rooms not between 0 and 9999 or p_here not between 0 and 9999 then raise exception 'Check the quantity.'; end if;
+  perform pg_advisory_xact_lock(hashtext('linen'));
+  select name into v_item from public.linen_items where id = p_item and active;
+  if not found then raise exception 'This item is off. Refresh the page.'; end if;
+  select id into v_count from public.linen_counts where cancelled_at is null order by counted_at desc limit 1;
+  if v_count is null then raise exception 'Count everything first.'; end if;
+  select * into s from public.get_linen_stock() where item_id = p_item;
+  if s.owned is not null then raise exception 'This item already has a number. Refresh the page.'; end if;
+  if p_out is distinct from s.at_laundry then raise exception 'Laundry went out or came back while you were counting. Check your numbers, then send again.'; end if;
+  v_name := public.actor_name(p_name);
+  insert into public.linen_count_lines (count_id, item_id, rooms, here, out, added_by_name, added_at) values (v_count, p_item, p_rooms, p_here, s.at_laundry, v_name, clock_timestamp());
+  perform public.send_alert(array['manager', 'admin'], '{}', 'laundry|linen|' || v_count, 'Counted for the first time: ' || v_item, (p_rooms + p_here + s.at_laundry) || ' pieces. Counted by ' || v_name || '.');
+end $$;
+
+-- 9. Who may call what
 do $$ declare f text; begin
-  foreach f in array array['get_linen_stock()', 'save_linen_count(jsonb,text,text)', 'cancel_linen_count(uuid,text)', 'move_linen(int,text,int,text,text)', 'import_linen(jsonb,date,boolean)'] loop
+  foreach f in array array['get_linen_stock()', 'save_linen_count(jsonb,text,text)', 'cancel_linen_count(uuid,text)', 'move_linen(int,text,int,text,text)', 'import_linen(jsonb,date,boolean)', 'count_linen_item(int,int,int,int,text)'] loop
     execute 'revoke execute on function public.' || f || ' from public, anon';
     execute 'grant execute on function public.' || f || ' to authenticated';
   end loop;

@@ -19,7 +19,7 @@ export default function LinenStock({ lang }: { lang: Lang }) {
   const s = L[lang]
   const act = can(me?.role, 'edit') || me?.role === 'staff'
   const [data, setData] = useState<{ linen: LinenItem[]; stock: Owned[]; counts: LinenCount[]; moves: LinenMove[] } | null>(null)
-  const [open, setOpen] = useState<'count' | 'move' | 'import' | LinenCount | null>(null)
+  const [open, setOpen] = useState<'count' | 'move' | 'import' | LinenItem | LinenCount | null>(null)
   const load = useCallback(() => Promise.all([api.listLinen(), api.linenStock(), api.listLinenCounts(), api.listLinenMoves()])
     .then(([linen, stock, counts, moves]) => setData({ linen, stock, counts, moves })).catch(e => toast(errMsg(e), 'err')), [toast])
   useEffect(() => { load() }, [load, version])
@@ -43,7 +43,7 @@ export default function LinenStock({ lang }: { lang: Lang }) {
         {active.length === 0 ? <Empty>{s.noItems}</Empty> : <ul className="divide-y divide-sand-200">{active.map(i => { const o = of(i.id); return (
           <li key={i.id} className="py-2.5 flex items-center justify-between gap-3 text-sm">
             <span className="min-w-0"><span className="font-medium break-words">{item(i.id)}</span>{!!o?.at_laundry && <span className="block text-xs text-stone-700/60">{s.atLaundry(o.at_laundry)}</span>}</span>
-            {o?.owned == null ? <span className="text-xs text-stone-700/60 shrink-0">{s.notCounted}</span> : <b className="tabular-nums text-base shrink-0">{o.owned}</b>}
+            {o?.owned == null ? <span className="flex items-center gap-2 shrink-0 text-xs text-stone-700/60">{s.notCounted}{act && next && <button className="btn-outline" aria-label={`${s.count}: ${item(i.id)}`} onClick={() => setOpen(i)}>{s.count}</button>}</span> : <b className="tabular-nums text-base shrink-0">{o.owned}</b>}
           </li>) })}</ul>}
       </Box>
       <Box title={s.pastCounts}>{counts.length === 0 ? <p className="text-sm text-stone-700/60 mt-1">{s.noHistory}</p> : <ul className="divide-y divide-sand-200">{counts.map(c => {
@@ -53,10 +53,11 @@ export default function LinenStock({ lang }: { lang: Lang }) {
           <span className={`badge shrink-0 ${c.cancelled_at || first ? 'bg-sand-200 text-stone-700' : lost ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800'}`}>{c.cancelled_at ? s.cancelled : first ? s.firstCount : lost ? s.nMissing(lost) : s.nothingMissing}</span></button></li> })}</ul>}</Box>
       {moves.length > 0 && <Box title={s.boughtOrGone}><ul className="divide-y divide-sand-200 text-sm">{moves.map(m => (
         <li key={m.id} className="py-2 flex justify-between gap-3"><span className="min-w-0">{m.kind === 'in' ? s.bought : s.thrown}: {item(m.item_id)}{m.note && <span dir="auto" className="block break-words text-stone-700/70">{m.note}</span>}<span className="block text-xs text-stone-700/60">{m.done_by_name}, {fmtDateTime(m.done_at)}</span></span><b dir="ltr" className="tabular-nums shrink-0">{signed(m.kind === 'in' ? m.qty : -m.qty)}</b></li>))}</ul></Box>}
-      {open === 'count' && <CountForm linen={active} out={id => of(id)?.at_laundry ?? 0} item={item} lang={lang} onRefresh={load} onClose={() => setOpen(null)} onSaved={saved} />}
+      {open === 'count' && <CountForm linen={active} onSend={c => api.saveLinenCount(c)} title={s.countAll} out={id => of(id)?.at_laundry ?? 0} item={item} lang={lang} onRefresh={load} onClose={() => setOpen(null)} onSaved={saved} />}
       {open === 'import' && <LinenImport linen={active} onClose={() => setOpen(null)} onSaved={saved} />}
       {open === 'move' && <MoveForm linen={active} item={item} lang={lang} onClose={() => setOpen(null)} onSaved={saved} />}
-      {open && typeof open === 'object' && <Detail c={open} item={item} latest={counts.find(c => !c.cancelled_at)?.id === open.id} lang={lang} onClose={() => setOpen(null)} onChanged={saved} />}
+      {open && typeof open === 'object' && 'washed' in open && <CountForm linen={[open]} one onSend={c => api.countLinenItem(c.lines[0], c.name)} title={item(open.id)} out={id => of(id)?.at_laundry ?? 0} item={item} lang={lang} onRefresh={load} onClose={() => setOpen(null)} onSaved={saved} />}
+      {open && typeof open === 'object' && 'lines' in open && <Detail c={open} item={item} latest={counts.find(c => !c.cancelled_at)?.id === open.id} lang={lang} onClose={() => setOpen(null)} onChanged={saved} />}
     </div>
   )
 }
@@ -65,12 +66,12 @@ const isQty = (v?: string) => !!v && /^\d{1,4}$/.test(v)
 type Numbers = Record<string, string> // "rooms-3": "12"
 
 /** Counting takes a while, so the numbers are kept on the phone until they are sent. */
-function CountForm({ linen, out, item, lang, onRefresh, onClose, onSaved }: { linen: LinenItem[]; out(id: number): number; item(id: number): string; lang: Lang; onRefresh(): Promise<unknown>; onClose(): void; onSaved(): void }) {
+function CountForm({ linen, one, title, onSend, out, item, lang, onRefresh, onClose, onSaved }: { linen: LinenItem[]; /** Only one item, which has no number yet. */ one?: boolean; title: string; onSend(c: Parameters<typeof api.saveLinenCount>[0]): Promise<void>; out(id: number): number; item(id: number): string; lang: Lang; onRefresh(): Promise<unknown>; onClose(): void; onSaved(): void }) {
   const { me, toast } = useApp()
   const s = L[lang]
   const who = useStaffName()
   const { busy, run } = useAction()
-  const key = `mg-linen-count-${me?.id}`
+  const key = `mg-linen-count-${me?.id}${one ? `-${linen[0].id}` : ''}`
   const [n, setN] = useState<Numbers>(() => { try { return JSON.parse(localStorage.getItem(key) || '{}') } catch { return {} } })
   const [note, setNote] = useState('')
   const set = (k: string, v: string) => { const x = { ...n, [k]: v }; setN(x); try { localStorage.setItem(key, JSON.stringify(x)) } catch { /* private mode */ } }
@@ -79,15 +80,15 @@ function CountForm({ linen, out, item, lang, onRefresh, onClose, onSaved }: { li
     if (who.missing) return toast(s.needName, 'err')
     if (linen.some(i => !isQty(n[`rooms-${i.id}`]) || !isQty(n[`here-${i.id}`]))) return toast(s.countAllItems, 'err')
     run(async () => {
-      try { await api.saveLinenCount({ lines: linen.map(i => ({ item: i.id, rooms: Number(n[`rooms-${i.id}`]), here: Number(n[`here-${i.id}`]), out: out(i.id) })), note, name: who.name }) }
+      try { await onSend({ lines: linen.map(i => ({ item: i.id, rooms: Number(n[`rooms-${i.id}`]), here: Number(n[`here-${i.id}`]), out: out(i.id) })), note, name: who.name }) }
       catch (x) { await onRefresh(); throw x } // laundry may have moved: show the new numbers
       try { localStorage.removeItem(key) } catch { /* private mode */ }
     }, onSaved)
   }
   return (
-    <Modal title={s.countAll} onClose={onClose}>
+    <Modal title={title} onClose={onClose}>
       <form onSubmit={send} className="space-y-4 text-sm" noValidate>
-        <p className="text-stone-700/70">{s.countAllItems} {s.keptDraft}</p>
+        {!one && <p className="text-stone-700/70">{s.countAllItems} {s.keptDraft}</p>}
         {who.field(lang)}
         {linen.map(i => (
           <fieldset key={i.id} className="rounded-xl bg-sand-100 p-3">
@@ -97,7 +98,7 @@ function CountForm({ linen, out, item, lang, onRefresh, onClose, onSaved }: { li
             {out(i.id) > 0 && <p className="mt-2 text-stone-700/70">{s.atLaundryCol}: <b>{out(i.id)}</b></p>}
           </fieldset>
         ))}
-        <label className="block"><span className="label">{s.note}</span><input className="input" dir="auto" maxLength={300} value={note} onChange={e => setNote(e.target.value)} /></label>
+        {!one && <label className="block"><span className="label">{s.note}</span><input className="input" dir="auto" maxLength={300} value={note} onChange={e => setNote(e.target.value)} /></label>}
         <div className="flex gap-2"><button className="btn-primary flex-1 !min-h-[48px]" disabled={busy}>{busy ? s.sending : s.send}</button><button type="button" className="btn-ghost" onClick={onClose}>{s.cancel}</button></div>
       </form>
     </Modal>
@@ -144,7 +145,7 @@ function Detail({ c, item, latest, lang, onClose, onChanged }: { c: LinenCount; 
         <p><b>{c.counted_by_name}</b>, {fmtDateTime(c.counted_at)}{c.imported && ' · Excel'}{c.cancelled_at && <><br />{s.cancelled}: {c.cancelled_by_name}, {fmtDateTime(c.cancelled_at)}</>}</p>
         {c.note && <p dir="auto" className="bg-sand-100 rounded-xl p-3 break-words">{c.note}</p>}
         <table className="w-full"><thead><tr><th className="th !px-0"></th>{(c.imported ? [s.total] : [s.unitsCol, s.storeCol, s.laundryCol, s.total, s.diff]).map(h => <th key={h} className="th !px-1 !text-end !text-[10px] !tracking-normal">{h}</th>)}</tr></thead>
-          <tbody>{[...c.lines].sort((a, b) => a.item_id - b.item_id).map(l => <tr key={l.item_id}><td className="td !px-0 !whitespace-normal">{item(l.item_id)}</td>{!c.imported && [l.rooms, l.here, l.out].map((q, k) => <td key={k} className="td !px-1 text-end tabular-nums">{q}</td>)}<td className="td !px-1 text-end tabular-nums font-semibold">{total(l)}</td>
+          <tbody>{[...c.lines].sort((a, b) => a.item_id - b.item_id).map(l => <tr key={l.item_id}><td className="td !px-0 !whitespace-normal">{item(l.item_id)}{l.added_at && <span className="block text-xs text-stone-700/60">{l.added_by_name}, {fmtDateTime(l.added_at)}</span>}</td>{!c.imported && [l.rooms, l.here, l.out].map((q, k) => <td key={k} className="td !px-1 text-end tabular-nums">{q}</td>)}<td className="td !px-1 text-end tabular-nums font-semibold">{total(l)}</td>
             {!c.imported && <td dir="ltr" className={`td !px-1 text-end tabular-nums font-semibold ${diff(l) < 0 ? 'text-red-700' : ''}`}>{l.expected === null ? '·' : signed(diff(l))}</td>}</tr>)}</tbody></table>
         {latest && can(me?.role, 'edit') && <button className="btn-danger w-full" disabled={busy} onClick={() => confirm('Cancel this count? The numbers go back to the count before.') && run(() => api.cancelLinenCount(c.id, ''), onChanged)}>{s.cancelCount}</button>}
       </div>

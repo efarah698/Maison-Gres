@@ -107,6 +107,8 @@ export interface Api {
   listLinenMoves(): Promise<LinenMove[]>
   /** Every active item. out = what the screen showed at the laundry. */
   saveLinenCount(c: { lines: { item: number; rooms: number; here: number; out: number }[]; note: string; name: string }): Promise<void>
+  /** The first number of an item that has none. It joins the latest count. */
+  countLinenItem(l: { item: number; rooms: number; here: number; out: number }, name: string): Promise<void>
   cancelLinenCount(id: string, name: string): Promise<void>
   /** The first count, from Excel. off = switch off the items that are not in the list. Admin and Manager. */
   importLinen(rows: LinenRow[], day: string, off: boolean): Promise<void>

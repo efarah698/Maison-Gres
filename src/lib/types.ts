@@ -125,7 +125,7 @@ export interface LaundryLine { item_id: number; sent: number; returned: number }
 /** owned = last count + bought - thrown away. null = never counted. */
 export interface LinenStock { item_id: number; owned: number | null; at_laundry: number }
 /** expected = what should have been there. null = the first count of this item. */
-export interface LinenCountLine { item_id: number; rooms: number; here: number; out: number; expected: number | null }
+export interface LinenCountLine { item_id: number; rooms: number; here: number; out: number; expected: number | null; /** Counted later than the rest. */ added_by_name?: string | null; added_at?: string | null }
 export interface LinenCount { id: string; note: string; counted_by_name: string; counted_at: string; cancelled_at: string | null; cancelled_by_name: string | null; /** From Excel: only the totals are known. */ imported: boolean; lines: LinenCountLine[] }
 export interface LinenRow { name: string; name_ar: string; qty: number | null; washed: boolean }
 export interface LinenMove { id: number; item_id: number; kind: 'in' | 'out'; qty: number; note: string; done_by_name: string; done_at: string }

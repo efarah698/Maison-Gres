@@ -3,7 +3,7 @@ import type { ImportResult, Business, Reservation, Settings, StockTeam, AccountC
 import { addDays, resortDay, resortToday } from './util'
 
 export type OfficeApi = Pick<Api, 'listEntries' | 'bookingIncome' | 'addEntry' | 'cancelEntry' | 'receiptUrl' | 'listCategories' | 'saveCategory' | 'listStock' | 'saveStockItem' | 'importStock' | 'listMoves' | 'moveStock'
-  | 'listLaundry' | 'listLinen' | 'saveLinen' | 'sendLaundry' | 'receiveLaundry' | 'cancelLaundry' | 'linenStock' | 'listLinenCounts' | 'listLinenMoves' | 'saveLinenCount' | 'cancelLinenCount' | 'moveLinen' | 'importLinen'>
+  | 'listLaundry' | 'listLinen' | 'saveLinen' | 'sendLaundry' | 'receiveLaundry' | 'cancelLaundry' | 'linenStock' | 'listLinenCounts' | 'listLinenMoves' | 'saveLinenCount' | 'cancelLinenCount' | 'moveLinen' | 'importLinen' | 'countLinenItem'>
 interface Ctx {
   db: { payments: Payment[]; units: Unit[]; reservations: Reservation[] }; settings(): Settings; me(): Me; need(...r: Role[]): void; delay<T>(v: T): Promise<T>
   log(action: string, table: string, id: string, before: unknown, after: unknown): void
@@ -219,6 +219,14 @@ export function demoOffice({ db, settings, me, need, delay, log, who, boss, inTe
       const short = gap(-1), more = gap(1), lost = short.reduce((t, x) => t + x.d, 0)
       tell(['manager', 'admin'], [], `laundry|linen|${c.id}`, lost ? `Laundry stock counted: ${lost} missing` : c.lines.every(l => l.expected === null) ? 'Laundry stock: first count done' : 'Laundry stock counted: nothing missing',
         [short.length && `Missing: ${text(short)}`, more.length && `More than expected: ${text(more)}`, `Counted by ${c.counted_by_name}.`].filter(Boolean).join('. '))
+    },
+    async countLinenItem(l, name) {
+      acts('reception'); const c = lastCount()[0]
+      if (!c) throw new Error('Count everything first.')
+      if (owned(l.item) !== null) throw new Error('This item already has a number. Refresh the page.')
+      if (l.out !== atLaundry(l.item)) throw new Error('Laundry went out or came back while you were counting. Check your numbers, then send again.')
+      c.lines.push({ item_id: l.item, rooms: l.rooms, here: l.here, out: l.out, expected: null, added_by_name: who(name), added_at: new Date().toISOString() })
+      tell(['manager', 'admin'], [], `laundry|linen|${c.id}`, `Counted for the first time: ${linen.find(i => i.id === l.item)!.name}`, `${l.rooms + l.here + l.out} pieces. Counted by ${who(name)}.`)
     },
     async cancelLinenCount(cid, name) {
       if (!boss()) throw new Error('Only the manager can cancel this.')
