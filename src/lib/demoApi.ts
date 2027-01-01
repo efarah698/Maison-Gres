@@ -1,10 +1,11 @@
 import type { Api } from './api'
 import { DEFAULT_TEMPLATES } from './messaging'
+import { demoStaff } from './demoStaff'
 import type { AuditEntry, Client, Me, Payment, Profile, Reservation, Role, Settings, Unit } from './types'
 import { parseISO, addDays, enrich, nights, overlaps, today, DEFAULT_EXTRA_BED_RATE } from './util'
 
 /** In-memory sample data so the app can be explored without a backend. Nothing is saved. */
-export interface DemoApi extends Api { setRole(r: Role): void }
+export interface DemoApi extends Api { users(): { id: string; label: string }[]; setUser(id: string): void }
 
 const uid = () => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6)
 let seed = 7
@@ -14,6 +15,7 @@ const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)]
 const UNIT_NAMES = ['Olive', 'Cedar', 'Fig', 'Jasmine', 'Laurel', 'Myrtle', 'Pine', 'Sage', 'Thyme']
 const NAMES = ['Rami Haddad', 'Nour Khalil', 'Sarah Mitchell', 'Karim Aoun', 'Lina Saad', 'Jad Nassar', 'Maya Fares',
   'Omar Zein', 'Claire Dubois', 'Elie Matar', 'Rita Gemayel', 'Tom Becker', 'Yasmine Chahine', 'Hadi Salameh', 'Ana Costa']
+const STAFF_NOTES = ['Late arrival, around 11 PM.', undefined, 'Baby cot needed.', undefined, 'Nut allergy at breakfast.', undefined, undefined]
 
 function seedData() {
   const units: Unit[] = UNIT_NAMES.map((n, i) => ({
@@ -39,7 +41,7 @@ function seedData() {
       const total = n * (u.nightly_rate + beds * DEFAULT_EXTRA_BED_RATE)
       const status = rnd() < 0.07 ? 'tentative' : 'confirmed'
       const r: Reservation = { id: uid(), unit_id: u.id, client_id: c.id, check_in: d, check_out: co, guests: 1 + Math.floor(rnd() * u.capacity) + beds, extra_beds: beds,
-        total_amount: total, status, notes: '', created_at: new Date().toISOString(),
+        total_amount: total, status, notes: '', breakfast: reservations.length % 5 < 3, staff_note: STAFF_NOTES[reservations.length % 7] ?? '', created_at: new Date().toISOString(),
         checked_in_at: d < t ? new Date(parseISO(d).getTime() + 15 * 3600000).toISOString() : null,
         checked_out_at: co < t ? new Date(parseISO(co).getTime() + 11 * 3600000).toISOString() : null }
       reservations.push(r)
@@ -57,7 +59,11 @@ function seedData() {
     { id: 'u-admin', email: 'elias@maison-gres.test', full_name: 'Elias (IT Admin)', role: 'admin', active: true, created_at: new Date().toISOString() },
     { id: 'u-manager', email: 'manager@maison-gres.test', full_name: 'Front desk manager', role: 'manager', active: true, created_at: new Date().toISOString() },
     { id: 'u-auditor', email: 'accountant@maison-gres.test', full_name: 'Accountant', role: 'auditor', active: true, created_at: new Date().toISOString() },
-    { id: 'u-viewer', email: 'housekeeping@maison-gres.test', full_name: 'Housekeeping', role: 'viewer', active: true, created_at: new Date().toISOString() },
+    { id: 'u-viewer', email: 'viewer@maison-gres.test', full_name: 'Viewer', role: 'viewer', active: true, created_at: new Date().toISOString() },
+    { id: 'u-cleaning', email: 'rana@maison-gres.test', full_name: 'Rana', role: 'staff', active: true, created_at: new Date().toISOString(), teams: ['housekeeping'], shared_login: false },
+    { id: 'u-kitchen', email: 'sami@maison-gres.test', full_name: 'Sami', role: 'staff', active: true, created_at: new Date().toISOString(), teams: ['kitchen'], shared_login: false },
+    { id: 'u-maintenance', email: 'georges@maison-gres.test', full_name: 'Georges', role: 'staff', active: true, created_at: new Date().toISOString(), teams: ['maintenance'], shared_login: false },
+    { id: 'u-reception', email: 'maya@maison-gres.test', full_name: 'Maya', role: 'staff', active: true, created_at: new Date().toISOString(), teams: ['reception'], shared_login: false },
   ]
   return { units, clients, reservations, payments, profiles }
 }
@@ -67,9 +73,10 @@ export function demoApi(): DemoApi {
   let settings: Settings = { resort_name: 'Maison Gres', currency: 'USD', country_code: '961', welcome_template: DEFAULT_TEMPLATES.welcome, goodbye_template: DEFAULT_TEMPLATES.goodbye, extra_bed_rate: DEFAULT_EXTRA_BED_RATE }
   const audit: AuditEntry[] = []
   let role: Role = 'admin'
+  let userId = 'u-admin'
   let signedIn = true
   const listeners = new Set<() => void>()
-  const me = (): Me => { const p = db.profiles.find(p => p.role === role)!; return { id: p.id, email: p.email, full_name: p.full_name, role } }
+  const me = (): Me => { const p = db.profiles.find(p => p.id === userId)!; return { id: p.id, email: p.email, full_name: p.full_name, role, teams: p.teams ?? [], shared_login: p.shared_login ?? false } }
   const delay = <T,>(v: T) => new Promise<T>(r => setTimeout(() => r(structuredClone(v)), 120))
   const log = (action: string, table: string, id: string, before: unknown, after: unknown) =>
     audit.unshift({ id: audit.length + 1, actor_email: me().email, action, table_name: table, record_id: String(id),
@@ -78,16 +85,17 @@ export function demoApi(): DemoApi {
 
   return {
     mode: 'demo',
-    setRole(r) { role = r; listeners.forEach(f => f()) },
+    users: () => [['u-admin', 'IT Admin'], ['u-manager', 'Manager'], ['u-auditor', 'Auditor'], ['u-viewer', 'Viewer'], ['u-cleaning', 'Cleaning team'], ['u-kitchen', 'Kitchen team'], ['u-maintenance', 'Maintenance team'], ['u-reception', 'Reception']].map(([id, label]) => ({ id, label })),
+    setUser(id) { const p = db.profiles.find(x => x.id === id)!; userId = id; role = p.role; listeners.forEach(f => f()) },
     async getMe() { return signedIn ? me() : null },
     onAuthChange(cb) { listeners.add(cb); return () => listeners.delete(cb) },
     async signIn() { signedIn = true; listeners.forEach(f => f()) },
     async signOut() { signedIn = false; listeners.forEach(f => f()) },
     async changePassword() { await delay(0) },
 
-    async getSettings() { return delay(settings) },
+    async getSettings() { return delay(role === 'viewer' || role === 'staff' ? { ...settings, extra_bed_rate: 0 } : settings) },
     async saveSettings(s) { need('admin'); log('update', 'settings', '1', settings, s); settings = { ...s } },
-    async listUnits() { return delay(db.units) },
+    async listUnits() { return delay(role === 'viewer' || role === 'staff' ? db.units.map(u => ({ ...u, nightly_rate: 0 })) : db.units) },
     async saveUnit(u) {
       need('admin'); const i = db.units.findIndex(x => x.id === u.id)
       log(i >= 0 ? 'update' : 'insert', 'units', String(u.id), i >= 0 ? db.units[i] : null, u)
@@ -101,8 +109,10 @@ export function demoApi(): DemoApi {
     },
 
     async availability(from, to) {
+      const m = me()
+      if (m.role === 'staff' && !m.teams.some(t => t === 'kitchen' || t === 'reception')) return delay([])
       return delay(db.reservations.filter(r => r.status !== 'cancelled' && r.check_out >= from && r.check_in <= to)
-        .map(({ id, unit_id, check_in, check_out, status }) => ({ id, unit_id, check_in, check_out, status })))
+        .map(({ id, unit_id, check_in, check_out, status, guests, breakfast, staff_note }) => ({ id, unit_id, check_in, check_out, status, guests, breakfast, staff_note })))
     },
     async listReservations(from, to) {
       need('admin', 'manager', 'auditor')
@@ -169,12 +179,14 @@ export function demoApi(): DemoApi {
     },
     async createUser(u) {
       need('admin'); if (u.password.length < 8) throw new Error('Password must be at least 8 characters.')
-      const row: Profile = { id: uid(), email: u.email, full_name: u.full_name, role: u.role, active: true, created_at: new Date().toISOString() }
+      const row: Profile = { id: uid(), email: u.email, full_name: u.full_name, role: u.role, active: true, created_at: new Date().toISOString(), teams: u.teams, shared_login: u.shared_login }
       db.profiles.push(row); log('insert', 'profiles', row.id, null, row)
     },
     async resetPassword() { need('admin') },
     async listAudit() { need('admin', 'auditor'); return delay(audit) },
     async exportAll() { need('admin'); return delay({ exported_at: new Date().toISOString(), ...db, settings, audit_log: audit }) },
+
+    ...demoStaff({ db, me, need, log, delay, settings: () => settings }),
 
     async getFeedUrl() { return 'https://YOUR-PROJECT.supabase.co/functions/v1/ical?token=demo-token-shown-after-setup' },
     async rotateFeed() { return 'https://YOUR-PROJECT.supabase.co/functions/v1/ical?token=demo-token-' + uid() },

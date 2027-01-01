@@ -4,12 +4,15 @@ import { useApp } from '../lib/app'
 import { can, type ReservationFull } from '../lib/types'
 import { buildICS, download, errMsg, fmtDate, fmtDateLong, money, nights, today, waLink } from '../lib/util'
 import { Field, Modal, PayBadge, StatusBadge } from './ui'
+import Collections from './Collections'
 import StayPanel from './StayPanel'
+import { BreakfastBadge, StaffNote } from './StayInfo'
 
 interface Props { r: ReservationFull; onClose(): void; onEdit(): void; onChanged(): void }
 
-export default function ReservationDetail({ r, onClose, onEdit, onChanged }: Props) {
-  const { me, units, settings, toast } = useApp()
+export default function ReservationDetail({ r: opened, onClose, onEdit, onChanged }: Props) {
+  const { me, units, settings, toast, bump } = useApp()
+  const [r, setR] = useState(opened)
   const edit = can(me?.role, 'edit')
   const cur = settings.currency
   const unit = units.find(u => u.id === r.unit_id)
@@ -17,6 +20,12 @@ export default function ReservationDetail({ r, onClose, onEdit, onChanged }: Pro
   const [busy, setBusy] = useState(false)
   const c = r.client
 
+  // After recording what reception collected, stay on the booking: the next step is the check-in
+  async function reload() {
+    bump()
+    const now = (await api.listReservations(r.check_in, r.check_in).catch(() => [])).find(x => x.id === r.id)
+    if (now) { setR(now); setPay(s => ({ ...s, amount: now.balance > 0 ? String(now.balance) : '' })) }
+  }
   async function addPayment(e: React.FormEvent) {
     e.preventDefault(); if (!Number(pay.amount)) return
     setBusy(true)
@@ -41,8 +50,9 @@ export default function ReservationDetail({ r, onClose, onEdit, onChanged }: Pro
   return (
     <Modal title={c?.full_name || 'Reservation'} onClose={onClose}>
       <div className="space-y-5">
-        <div className="flex flex-wrap gap-2 items-center"><StatusBadge s={r.status} /><PayBadge s={r.pay_status} /><span className="text-sm text-stone-700/70">{unit?.name}</span></div>
+        <div className="flex flex-wrap gap-2 items-center"><StatusBadge s={r.status} /><PayBadge s={r.pay_status} /><BreakfastBadge yes={r.breakfast} /><span className="text-sm text-stone-700/70">{unit?.name}</span></div>
 
+        {edit && <Collections only={r.id} onChanged={reload} />}
         <StayPanel r={r} />
 
         {c && (
@@ -63,7 +73,8 @@ export default function ReservationDetail({ r, onClose, onEdit, onChanged }: Pro
           <div className="card p-3"><dt className="label">Paid</dt><dd className="font-medium tabular-nums text-emerald-700">{money(r.paid, cur)}</dd></div>
           <div className="card p-3"><dt className="label">Balance</dt><dd className={`font-medium tabular-nums ${r.balance > 0 ? 'text-red-700' : ''}`}>{money(r.balance, cur)}</dd></div>
         </dl>
-        {(r.notes || c?.notes) && <p className="text-sm bg-sand-100 rounded-xl p-3">{r.notes}{r.notes && c?.notes ? ' · ' : ''}{c?.notes}</p>}
+        <StaffNote text={r.staff_note} />
+        {(r.notes || c?.notes) && <p className="text-sm bg-sand-100 rounded-xl p-3"><b>Private:</b> {r.notes}{r.notes && c?.notes ? ' · ' : ''}{c?.notes}</p>}
 
         <div>
           <h3 className="text-lg font-semibold mb-2">Payments</h3>

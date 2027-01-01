@@ -22,6 +22,8 @@ export default function ReservationForm({ unitId, checkIn, checkOut, existing, o
     extra_beds: existing?.extra_beds || 0,
     status: (existing?.status || 'confirmed') as ResStatus,
     notes: existing?.notes || '',
+    breakfast: existing?.breakfast || false,
+    staff_note: existing?.staff_note || '',
   })
   const unit = units.find(u => u.id === Number(f.unit_id))
   const n = Math.max(0, nights(f.check_in, f.check_out))
@@ -120,6 +122,15 @@ export default function ReservationForm({ unitId, checkIn, checkOut, existing, o
             </select>
           </Field>
         </div>
+        <div className="rounded-2xl border border-sand-200 bg-white p-3 flex items-center justify-between gap-3">
+          <span className="text-sm font-medium">Breakfast included?</span>
+          <div className="flex gap-1 text-sm">
+            {([false, true] as const).map(yes => (
+              <button type="button" key={String(yes)} aria-pressed={f.breakfast === yes} onClick={() => set('breakfast', yes)}
+                className={`rounded-lg px-4 py-1.5 ${f.breakfast === yes ? 'bg-stone-800 text-sand-50' : 'bg-sand-100'}`}>{yes ? 'Yes' : 'No'}</button>
+            ))}
+          </div>
+        </div>
         <div className="rounded-2xl border border-sand-200 bg-white p-3 space-y-2">
           <div className="flex items-center justify-between gap-3">
             <span className="text-sm font-medium">Extra bed?</span>
@@ -160,7 +171,9 @@ export default function ReservationForm({ unitId, checkIn, checkOut, existing, o
               {['cash', 'card', 'transfer', 'whish', 'other'].map(m => <option key={m}>{m}</option>)}</select></Field>
           </div>
         )}
-        <Field label="Notes"><textarea className="input" rows={2} value={f.notes} onChange={e => set('notes', e.target.value)} /></Field>
+        <Field label="Special note for staff"><textarea className="input" rows={2} maxLength={500} value={f.staff_note} placeholder="e.g. late arrival, baby cot, allergy" onChange={e => set('staff_note', e.target.value)} /></Field>
+        <p className="-mt-2 text-xs text-stone-700/70">Viewers can read this. Don't write guest names, phone numbers or prices here.</p>
+        <Field label="Private notes (Viewers can't see)"><textarea className="input" rows={2} value={f.notes} onChange={e => set('notes', e.target.value)} /></Field>
         <div className="flex gap-2 justify-end pt-2">
           <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
           <button className="btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save reservation'}</button>

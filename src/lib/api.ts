@@ -1,8 +1,8 @@
-import type { GuestMessage, AuditEntry, Availability, Client, Me, Payment, Profile, Reservation, ReservationFull, Role, Settings, Unit } from './types'
+import type { Alert, Collection, NewProblem, Problem, ReceptionGuest, GuestMessage, AuditEntry, Availability, Client, Me, Payment, Profile, Reservation, ReservationFull, Role, Settings, Task, TaskReport, TaskTemplate, Team, Unit, UnitNote } from './types'
 import { supabaseApi } from './supabaseApi'
 import { demoApi } from './demoApi'
 
-export interface NewUser { email: string; password: string; full_name: string; role: Role }
+export interface NewUser { email: string; password: string; full_name: string; role: Role; teams: Team[]; shared_login: boolean }
 
 export interface Api {
   mode: 'demo' | 'live'
@@ -19,7 +19,7 @@ export interface Api {
   /** Change only the nightly rate of one unit. Admin and Manager. */
   setUnitRate(unitId: number, rate: number): Promise<void>
 
-  /** Dates only. Available to every role, including Viewer. */
+  /** Dates, guest count, breakfast and staff note. Available to every role, including Viewer. */
   availability(from: string, to: string): Promise<Availability[]>
   /** Full bookings with client and payments. Admin, Manager, Auditor only. */
   listReservations(from?: string, to?: string): Promise<ReservationFull[]>
@@ -35,11 +35,44 @@ export interface Api {
   deletePayment(id: string): Promise<void>
 
   listProfiles(): Promise<Profile[]>
-  updateProfile(id: string, patch: Partial<Pick<Profile, 'role' | 'active' | 'full_name'>>): Promise<void>
+  updateProfile(id: string, patch: Partial<Pick<Profile, 'role' | 'active' | 'full_name' | 'teams' | 'shared_login'>>): Promise<void>
   createUser(u: NewUser): Promise<void>
   resetPassword(userId: string, password: string): Promise<void>
   listAudit(limit?: number): Promise<AuditEntry[]>
   exportAll(): Promise<Record<string, unknown>>
+
+  /** What had to be done and what was done. Staff get their own teams, last 7 days only. */
+  listTasks(from: string, to: string): Promise<Task[]>
+  /** Reception team only: today's guests by booking id. Empty for everyone else. */
+  receptionGuests(): Promise<Record<string, ReceptionGuest>>
+  /** Cleaning team only: extra beds and notes per unit. Empty for everyone else. */
+  unitNotes(): Promise<UnitNote[]>
+  /** Reception: "I took this money". The manager then records it as a payment, or refuses it with a reason. */
+  reportCollected(reservationId: string, amount: number, note: string, name: string): Promise<void>
+  listCollections(): Promise<Collection[]>
+  recordCollection(id: string, method: string): Promise<void>
+  refuseCollection(id: string, reason: string): Promise<void>
+  completeTask(t: Task, r: TaskReport): Promise<void>
+  /** Second check. Approves the whole unit or place this task belongs to. Reception, Manager or Admin. */
+  approveWork(t: Task, name: string): Promise<void>
+  /** Second check, not good: the task goes back to the team with a reason. */
+  sendBack(t: Task, reason: string, name: string): Promise<void>
+  listProblems(): Promise<Problem[]>
+  reportProblem(p: NewProblem): Promise<void>
+  solveProblem(id: string, r: { note: string; photo: Blob | null; name: string }): Promise<void>
+  /** good = false reopens the problem; note then says why. */
+  confirmProblem(id: string, good: boolean, note: string, name: string): Promise<void>
+  listAlerts(): Promise<Alert[]>
+  readAlerts(): Promise<void>
+  /** Public key for phone alerts, or null when they aren't available (demo, or the push function isn't deployed). */
+  pushKey(): Promise<string | null>
+  savePush(s: { endpoint: string; p256dh: string; auth: string }): Promise<void>
+  /** Short-lived link to a private photo, or null if it was removed (photos are kept 90 days). */
+  taskPhotoUrl(path: string): Promise<string | null>
+  /** Admin and Manager: delete photos older than 90 days. */
+  cleanTaskPhotos(): Promise<void>
+  listTaskTemplates(): Promise<TaskTemplate[]>
+  saveTaskTemplate(t: Omit<TaskTemplate, 'id'> & { id?: number }): Promise<void>
 
   getFeedUrl(): Promise<string | null>
   rotateFeed(): Promise<string>

@@ -8,6 +8,8 @@ import { addDays, fmtDate, occupiesDay, PAY_STYLE, today } from '../lib/util'
 import { PageHeader, Stat } from '../components/ui'
 import DateAvailability from '../components/DateAvailability'
 import UnitsCalendar from '../components/UnitsCalendar'
+import { guestsLabel, StaffNote, StayLine, TodaySheet } from '../components/StayInfo'
+import Collections from '../components/Collections'
 import RatesEditor from '../components/RatesEditor'
 import { can } from '../lib/types'
 
@@ -25,7 +27,7 @@ export default function Dashboard() {
   const arrivalsToday = rows.filter(r => r.check_in === t)
   const departuresToday = rows.filter(r => r.check_out === t)
   const unitName = (id: number) => units.find(u => u.id === id)?.name || `Unit ${id}`
-  const who = (r: (typeof rows)[number]) => (isFull(r) ? r.client?.full_name : 'Booked') || 'Guest'
+  const who = (r: (typeof rows)[number]) => (isFull(r) ? r.client?.full_name : guestsLabel(r.guests)) || 'Guest'
 
   return (
     <div>
@@ -39,6 +41,9 @@ export default function Dashboard() {
         <Stat label="Departures today" value={departuresToday.length} />
         <Stat label="Arrivals tomorrow" value={arrivalsTomorrow.length} />
       </div>
+
+      {can(me?.role, 'edit') && <Collections onChanged={bump} />}
+      {!full && <TodaySheet rows={rows} unitName={unitName} t={t} loading={loading} />}
 
       {full && arrivalsToday.length + departuresToday.length > 0 && (
         <div className="card p-4 mb-5">
@@ -67,8 +72,8 @@ export default function Dashboard() {
           <div className="text-xs uppercase tracking-wide text-clay-600 font-semibold mb-2">Tomorrow</div>
           <ul className="space-y-1 text-sm">
             {arrivalsTomorrow.map(r => (
-              <li key={r.id}><b>{unitName(r.unit_id)}</b>: {who(r)} arrives, staying until {fmtDate(r.check_out)}
-                {isFull(r) && r.balance > 0 && <span className="text-red-700"> · balance due</span>}</li>
+              <li key={r.id}><b>{unitName(r.unit_id)}</b>: {who(r)} {isFull(r) || r.guests === 1 ? 'arrives' : 'arrive'}, staying until {fmtDate(r.check_out)}
+                {isFull(r) ? r.balance > 0 && <span className="text-red-700"> · balance due</span> : <> · {r.breakfast ? 'breakfast' : 'no breakfast'}{r.staff_note && ` · ${r.staff_note}`}</>}</li>
             ))}
           </ul>
         </div>
@@ -97,7 +102,7 @@ export default function Dashboard() {
                 <span className={`badge ${cur ? 'bg-stone-800 text-sand-50' : 'bg-emerald-100 text-emerald-800'}`}>{loading ? '…' : cur ? 'Occupied' : 'Free'}</span>
               </div>
               <div className="mt-4 text-sm space-y-1">
-                {cur ? (
+                {cur && !isFull(cur) ? <div className="space-y-2"><StayLine r={cur} /><div>Until {fmtDate(cur.check_out)}</div><StaffNote text={cur.staff_note} /></div> : cur ? (
                   <div className="flex items-center gap-2">
                     {full && isFull(cur) && <span className={`w-2 h-2 rounded-full ${PAY_STYLE[cur.pay_status].dot}`} />}
                     <span>{who(cur)}, until {fmtDate(cur.check_out)}</span>

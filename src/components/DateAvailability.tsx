@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useApp } from '../lib/app'
 import { isFull, useBookings } from '../lib/useBookings'
-import { can, type ReservationFull } from '../lib/types'
+import { can, type Availability, type ReservationFull } from '../lib/types'
 import { addDays, fmtDate, fmtDateLong, overlaps, today } from '../lib/util'
+import { StayInfoModal } from './StayInfo'
 import ReservationForm from './ReservationForm'
 import ReservationDetail from './ReservationDetail'
 
@@ -18,6 +19,7 @@ export default function DateAvailability() {
   const [show, setShow] = useState<Show>('all')
   const [book, setBook] = useState<number | null>(null)
   const [open, setOpen] = useState<ReservationFull | null>(null)
+  const [info, setInfo] = useState<Availability | null>(null)
   const [editing, setEditing] = useState<ReservationFull | null>(null)
   const end = addDays(day, n) // exclusive, like check_out
   const { rows, full, loading } = useBookings(day, end)
@@ -29,7 +31,7 @@ export default function DateAvailability() {
   })
   const freeCount = list.filter(x => !x.hits.length).length
   const shown = list.filter(x => show === 'all' || (show === 'free' ? !x.hits.length : x.hits.length > 0))
-  const who = (r: (typeof rows)[number]) => (isFull(r) ? r.client?.full_name : 'Booked') || 'Guest'
+  const who = (r: (typeof rows)[number]) => (isFull(r) ? r.client?.full_name : `${r.guests} guest${r.guests === 1 ? '' : 's'}${r.breakfast ? ', breakfast' : ', no breakfast'}`) || 'Guest'
   const chip = (label: string, v: string) => (
     <button type="button" key={label} onClick={() => setDay(v)} className={`rounded-full px-3 py-1 text-xs ${day === v ? 'bg-stone-800 text-sand-50' : 'bg-sand-100 hover:bg-sand-200'}`}>{label}</button>
   )
@@ -64,7 +66,7 @@ export default function DateAvailability() {
             <div className="text-sm min-w-0">
               <b>{u.name}</b>
               {hits.length === 0 ? <span className="block text-xs text-stone-700/60">Free{n > 1 ? ' for all nights' : ''}</span> : hits.map(r => (
-                <button type="button" key={r.id} disabled={!isFull(r)} onClick={() => isFull(r) && setOpen(r)}
+                <button type="button" key={r.id} onClick={() => isFull(r) ? setOpen(r) : setInfo(r)}
                   className="block text-left text-xs text-stone-700/80 disabled:cursor-default">
                   {who(r)}: {fmtDate(r.check_in)} → {fmtDate(r.check_out)}{r.status === 'tentative' && <span className="text-blue-700"> · on hold</span>}
                 </button>
@@ -79,7 +81,7 @@ export default function DateAvailability() {
         ))}
         {!loading && shown.length === 0 && <li className="py-4 text-sm text-center text-stone-700/60">{show === 'free' ? 'Nothing available on these dates.' : 'Nothing reserved on these dates.'}</li>}
       </ul>
-      {!full && <p className="text-xs text-stone-700/60 mt-2">Your role sees availability only.</p>}
+      {info && <StayInfoModal r={info} unit={units.find(u => u.id === info.unit_id)?.name || `Unit ${info.unit_id}`} onClose={() => setInfo(null)} />}
 
       {book !== null && <ReservationForm unitId={book} checkIn={day} checkOut={end} onClose={() => setBook(null)} onSaved={() => { setBook(null); bump() }} />}
       {open && <ReservationDetail r={open} onClose={() => setOpen(null)} onChanged={() => { setOpen(null); bump() }} onEdit={() => { setEditing(open); setOpen(null) }} />}
