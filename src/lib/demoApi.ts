@@ -12,14 +12,14 @@ let seed = 7
 const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646 }
 const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)]
 
-const UNIT_NAMES = ['Olive', 'Cedar', 'Fig', 'Jasmine', 'Laurel', 'Myrtle', 'Pine', 'Sage', 'Thyme']
+const UNIT_NAMES = ['Olive', 'Cedar', 'Fig', 'Jasmine', 'Laurel', 'Myrtle', 'Orea 1', 'Orea 2', 'Orea 3']
 const NAMES = ['Rami Haddad', 'Nour Khalil', 'Sarah Mitchell', 'Karim Aoun', 'Lina Saad', 'Jad Nassar', 'Maya Fares',
   'Omar Zein', 'Claire Dubois', 'Elie Matar', 'Rita Gemayel', 'Tom Becker', 'Yasmine Chahine', 'Hadi Salameh', 'Ana Costa']
 const STAFF_NOTES = ['Late arrival, around 11 PM.', undefined, 'Baby cot needed.', undefined, 'Nut allergy at breakfast.', undefined, undefined]
 
 function seedData() {
   const units: Unit[] = UNIT_NAMES.map((n, i) => ({
-    id: i + 1, name: `Unit ${i + 1} · ${n}`, description: i < 3 ? 'Garden studio' : i < 7 ? 'One-bedroom chalet' : 'Family villa',
+    id: i + 1, name: i < 6 ? `Unit ${i + 1} · ${n}` : n, business: i < 6 ? 'gres' as const : 'orea' as const, description: i < 3 ? 'Garden studio' : i < 7 ? 'One-bedroom chalet' : 'Family villa',
     capacity: i < 3 ? 2 : i < 7 ? 4 : 6, nightly_rate: i < 3 ? 90 : i < 7 ? 140 : 220, active: true,
   }))
   const clients: Client[] = NAMES.map((n, i) => ({
@@ -70,7 +70,7 @@ function seedData() {
 
 export function demoApi(): DemoApi {
   const db = seedData()
-  let settings: Settings = { resort_name: 'Maison Gres', currency: 'USD', country_code: '961', welcome_template: DEFAULT_TEMPLATES.welcome, goodbye_template: DEFAULT_TEMPLATES.goodbye, extra_bed_rate: DEFAULT_EXTRA_BED_RATE }
+  let settings: Settings = { resort_name: 'Maison Gres', currency: 'USD', country_code: '961', welcome_template: DEFAULT_TEMPLATES.welcome, goodbye_template: DEFAULT_TEMPLATES.goodbye, extra_bed_rate: DEFAULT_EXTRA_BED_RATE, receipt_required: true }
   const audit: AuditEntry[] = []
   let role: Role = 'admin'
   let userId = 'u-admin'

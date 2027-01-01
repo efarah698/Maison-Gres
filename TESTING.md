@@ -66,6 +66,13 @@ This proves the protection is in the database, not just hidden buttons.
 2. Result **must be `[]`** (empty list). If you see client names, stop and tell me.
 3. Repeat with `reservations`, `payments`, `units` and `settings` in place of `clients`. All of them **must be `[]`** too.
 
+## Office (update 8)
+- [ ] Admin > Units: the Orea units show **Orea**, all others **Maison Gres**
+- [ ] Kitchen: an expense can't be saved without choosing Maison Gres or Orea, or without a photo of the bill; **no** income, profit or salaries anywhere
+- [ ] Kitchen sees only the kitchen stock, Reception only the reception stock
+- [ ] Manager > Office: the expense appears under the right business; a payment recorded on an Orea booking raises Orea's income
+- [ ] Reception: send laundry, receive part of it, close the rest as missing; Manager and IT Admin get an alert
+
 ## Phone reminders
 - [ ] iPhone: subscribed with **Remove Alerts OFF**; a booking for tomorrow shows an alert at 9:00 today
 - [ ] Android: notification rule "1 day before at 9:00" added on the subscribed calendar

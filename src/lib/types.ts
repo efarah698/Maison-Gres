@@ -3,7 +3,12 @@ export type Team = 'housekeeping' | 'maintenance' | 'reception' | 'kitchen'
 export type ResStatus = 'tentative' | 'confirmed' | 'cancelled'
 export type PayStatus = 'paid' | 'partial' | 'unpaid'
 
-export interface Unit { id: number; name: string; description: string; capacity: number; nightly_rate: number; active: boolean }
+/** Two businesses share the app. It is stored on the unit, never guessed from its name. */
+export type Business = 'gres' | 'orea'
+export const BUSINESSES: Business[] = ['gres', 'orea']
+export const BUSINESS_LABEL: Record<Business, string> = { gres: 'Maison Gres', orea: 'Orea' }
+
+export interface Unit { id: number; name: string; description: string; capacity: number; nightly_rate: number; active: boolean; business: Business }
 export interface Client { id: string; full_name: string; phone: string; email: string; id_number: string; notes: string; created_at: string }
 export interface Payment { id: string; reservation_id: string; amount: number; method: string; paid_at: string; note: string }
 export interface Reservation {
@@ -26,7 +31,7 @@ export interface AuditEntry {
   id: number; actor_email: string | null; action: string; table_name: string; record_id: string
   before: Record<string, unknown> | null; after: Record<string, unknown> | null; created_at: string
 }
-export interface Settings { resort_name: string; currency: string; country_code: string; welcome_template: string; goodbye_template: string; extra_bed_rate: number }
+export interface Settings { resort_name: string; currency: string; country_code: string; welcome_template: string; goodbye_template: string; extra_bed_rate: number; receipt_required: boolean }
 export interface GuestMessage { reservation_id: string; kind: 'welcome' | 'goodbye' | 'other'; channel: 'whatsapp_link' | 'whatsapp_api'; to_phone: string; body: string; status: string }
 export interface Me { id: string; email: string; full_name: string; role: Role; teams: Team[]; shared_login: boolean }
 
@@ -87,3 +92,32 @@ export interface Alert { id: number; ref: string; title: string; body: string; c
 export interface ReceptionGuest { guest_name: string; remaining: number; waiting: number; currency: string; extra_beds: number }
 /** Money reception took, until the manager records it as a payment. */
 export interface Collection { id: string; reservation_id: string; unit_name: string; guest_name: string; amount: number; note: string; collected_by_name: string; created_at: string }
+
+// ---------- Office: accounting, stock, laundry ----------
+export type OfficeTab = 'accounting' | 'stock' | 'laundry'
+/** Admin, Manager and Auditor get all three. Kitchen: expenses and its own stock. Reception: laundry and its own stock. The database enforces the same. */
+export const officeTabs = (me: Pick<Me, 'role' | 'teams'> | null): OfficeTab[] =>
+  !me ? [] : can(me.role, 'monitor') ? ['accounting', 'stock', 'laundry'] : me.role !== 'staff' ? []
+    : [...(me.teams.includes('kitchen') ? ['accounting' as const] : []), ...(me.teams.includes('reception') ? ['laundry' as const] : []), ...(stockTeams(me).length ? ['stock' as const] : [])]
+export type StockTeam = 'reception' | 'kitchen'
+export const stockTeams = (me: Pick<Me, 'role' | 'teams'> | null) => (['reception', 'kitchen'] as StockTeam[]).filter(t => me?.role !== 'staff' || me.teams.includes(t))
+export type EntryKind = 'income' | 'expense'
+/** kitchen = the kitchen team may use it. */
+export interface AccountCategory { id: number; kind: EntryKind; name: string; name_ar: string; kitchen: boolean; active: boolean }
+/** Cancelled entries stay visible and don't count. team 'kitchen' = added by the kitchen, '' = by a manager or admin. */
+export interface AccountEntry {
+  id: string; business: Business; kind: EntryKind; category_id: number; amount: number; day: string; note: string; photo_path: string | null; team: '' | 'kitchen'
+  created_by: string | null; created_by_name: string; created_at: string; cancelled_at: string | null; cancelled_by_name: string | null; cancel_reason: string
+}
+export interface NewEntry { business: Business; kind: EntryKind; category_id: number; amount: number; day: string; note: string; photo: Blob | null; name: string }
+/** minimum: alert when the quantity falls to this. 0 = no alert. */
+export interface StockItem { id: number; team: StockTeam; name: string; name_ar: string; category: string; measure: string; minimum: number; qty: number; active: boolean }
+export type MoveKind = 'in' | 'out' | 'count'
+export interface StockMove { id: number; item_id: number; kind: MoveKind; change: number; balance: number; note: string; done_by_name: string; done_at: string }
+export interface LinenItem { id: number; name: string; name_ar: string; active: boolean }
+export interface LaundryLine { item_id: number; sent: number; returned: number }
+/** missing = closed, but some pieces never came back. */
+export interface Laundry {
+  id: string; unit_id: number | null; note: string; status: 'out' | 'back' | 'missing' | 'cancelled'; sent_by: string | null; sent_by_name: string; sent_at: string
+  closed_by_name: string | null; closed_at: string | null; close_note: string; lines: LaundryLine[]
+}
