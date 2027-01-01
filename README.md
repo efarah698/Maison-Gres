@@ -24,7 +24,7 @@ Reservation manager for a 9-unit resort: availability calendars, clients, paymen
 
 IT Admin can do everything a Manager can and gets every alert a Manager gets.
 
-**Staff** (cleaning, maintenance, reception, kitchen) see only their own team's checklist, plus today's guest numbers, breakfast and staff notes. No phone numbers, no calendar feed, no money. The exception is reception, which also gets the names of today's guests, the amount left to pay, extra beds and notes (`get_reception_guests()`), and never the total or the nightly rate. Reception can't check guests in.
+**Staff** (cleaning, maintenance, reception, kitchen) see only their own team's checklist. Maintenance gets nothing about guests. Cleaning gets extra beds and notes per unit (`get_unit_notes()`). Kitchen gets guest numbers, breakfast and notes, and answers "served?" with Yes or No per unit. No phone numbers, no calendar feed, no money. The exception is reception, which also gets the names of today's guests, the amount left to pay, extra beds and notes (`get_reception_guests()`), and never the total or the nightly rate. Reception can't check guests in.
 
 Enforced by Postgres RLS policies in `supabase/migrations/0002_security.sql` and `0009_viewer_stay_info.sql`. Viewers can't read the units, settings, reservations, clients or payments tables; they get price-free data from `get_availability()`, `get_units_basic()` and `get_resort_name()`. The UI only mirrors them.
 

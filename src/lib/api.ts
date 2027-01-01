@@ -1,4 +1,4 @@
-import type { Alert, Collection, NewProblem, Problem, ReceptionGuest, GuestMessage, AuditEntry, Availability, Client, Me, Payment, Profile, Reservation, ReservationFull, Role, Settings, Task, TaskReport, TaskTemplate, Team, Unit } from './types'
+import type { Alert, Collection, NewProblem, Problem, ReceptionGuest, GuestMessage, AuditEntry, Availability, Client, Me, Payment, Profile, Reservation, ReservationFull, Role, Settings, Task, TaskReport, TaskTemplate, Team, Unit, UnitNote } from './types'
 import { supabaseApi } from './supabaseApi'
 import { demoApi } from './demoApi'
 
@@ -45,6 +45,8 @@ export interface Api {
   listTasks(from: string, to: string): Promise<Task[]>
   /** Reception team only: today's guests by booking id. Empty for everyone else. */
   receptionGuests(): Promise<Record<string, ReceptionGuest>>
+  /** Cleaning team only: extra beds and notes per unit. Empty for everyone else. */
+  unitNotes(): Promise<UnitNote[]>
   /** Reception: "I took this money". The manager then records it as a payment, or refuses it with a reason. */
   reportCollected(reservationId: string, amount: number, note: string, name: string): Promise<void>
   listCollections(): Promise<Collection[]>

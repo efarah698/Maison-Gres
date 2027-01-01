@@ -8,9 +8,9 @@ interface Ctx {
   me(): Me; need(...r: Role[]): void; delay<T>(v: T): Promise<T>; settings(): Settings
   log(action: string, table: string, id: string, before: unknown, after: unknown): void
 }
-type StaffApi = Pick<Api, 'listTasks' | 'completeTask' | 'approveWork' | 'sendBack' | 'receptionGuests' | 'reportCollected' | 'listCollections' | 'recordCollection' | 'refuseCollection'
+type StaffApi = Pick<Api, 'listTasks' | 'completeTask' | 'unitNotes' | 'approveWork' | 'sendBack' | 'receptionGuests' | 'reportCollected' | 'listCollections' | 'recordCollection' | 'refuseCollection'
   | 'listProblems' | 'reportProblem' | 'solveProblem' | 'confirmProblem' | 'listAlerts' | 'readAlerts' | 'pushKey' | 'savePush' | 'taskPhotoUrl' | 'cleanTaskPhotos' | 'listTaskTemplates' | 'saveTaskTemplate'>
-type Check = Pick<Task, 'note' | 'level' | 'photo_path' | 'done_by_name' | 'done_at' | 'approved_by_name' | 'approved_at'> & { status: 'done' | 'redo'; by: string }
+type Check = Pick<Task, 'note' | 'level' | 'photo_path' | 'done_by_name' | 'done_at' | 'approved_by_name' | 'approved_at' | 'answer'> & { status: 'done' | 'redo'; by: string }
 
 const winter = [11, 12, 1, 2, 3]
 function templates(): TaskTemplate[] {
@@ -36,8 +36,7 @@ function templates(): TaskTemplate[] {
     T('maintenance', 'Gardens and plants watered', 'سقاية الجناين والزرع', 'daily', 40, { months: [6, 7, 8, 9] }),
     T('reception', "Keys and welcome ready for today's arrivals", 'تجهيز المفاتيح والاستقبال لوصول اليوم', 'daily', 10),
     T('reception', 'Keys collected from departures', 'استلام المفاتيح من المغادرين', 'daily', 20),
-    T('kitchen', 'Breakfast served', 'تقديم الفطور', 'daily', 10),
-    T('kitchen', 'Fridges checked', 'فحص البرادات', 'daily', 20),
+    T('kitchen', 'Breakfast served', 'تقديم الفطور', 'breakfast', 10),
     T('kitchen', 'Kitchen cleaned at closing (photo)', 'تنظيف المطبخ عند الإقفال (صورة)', 'daily', 30, { photo_required: true }),
     // Weekly tasks fall on today's weekday, so the demo's maintenance page is never empty
   ].map((t, i) => ({ ...t, id: i + 1, weekday: parseISO(resortToday()).getDay() }))
@@ -74,14 +73,14 @@ export function demoStaff({ db, me, need, log, delay, settings }: Ctx): StaffApi
       if (!t.active || (t.months && !t.months.includes(Number(d.slice(5, 7))))) continue
       const site = t.frequency === 'daily' || (t.frequency === 'weekly' && parseISO(d).getDay() === t.weekday)
       const ids = site ? [null] : [...new Set(db.reservations.filter(r => r.status === 'confirmed' && (
-        (t.frequency === 'checkout' && r.check_out === d) || (t.frequency === 'arrival' && r.check_in === d) || (t.frequency === 'stay' && r.check_in < d && d < r.check_out))).map(r => r.unit_id))].sort()
+        (t.frequency === 'checkout' && r.check_out === d) || (t.frequency === 'arrival' && r.check_in === d) || (t.frequency === 'stay' && r.check_in < d && d < r.check_out) || (t.frequency === 'breakfast' && r.breakfast && r.check_in < d && d <= r.check_out))).map(r => r.unit_id))].sort()
       for (const unit_id of ids) {
         const c = checks.get(key({ template_id: t.id, unit_id, due: d }))
-        const until = t.frequency === 'daily' || t.frequency === 'stay' ? d : addDays(d, 6)
+        const until = ['daily', 'stay', 'breakfast'].includes(t.frequency) ? d : addDays(d, 6)
         const state: Task['state'] = c ? (c.status === 'redo' ? 'redo' : resortDay(new Date(c.done_at!)) > d ? 'done_late' : 'done') : d === now ? 'todo' : until >= now ? 'late' : 'missed'
         out.push({ template_id: t.id, team: t.team, place: t.place, place_ar: t.place_ar, title: t.title, title_ar: t.title_ar, frequency: t.frequency, unit_id, unit_name: db.units.find(u => u.id === unit_id)?.name ?? null, due: d,
           photo_required: t.photo_required, asks_level: t.asks_level, sort: t.sort, state, note: c?.note ?? '', level: c?.level ?? null, photo_path: c?.photo_path ?? null, done_by_name: c?.done_by_name ?? null, done_at: c?.done_at ?? null,
-          done_by_me: c?.by === me().id, approved_by_name: c?.approved_by_name ?? null, approved_at: c?.approved_at ?? null })
+          done_by_me: c?.by === me().id, approved_by_name: c?.approved_by_name ?? null, approved_at: c?.approved_at ?? null, answer: c?.answer ?? null })
       }
     }
     return out
@@ -95,19 +94,19 @@ export function demoStaff({ db, me, need, log, delay, settings }: Ctx): StaffApi
   const WHO: Record<Team, string> = { housekeeping: 'Rana', maintenance: 'Georges', reception: 'Maya', kitchen: 'Sami' }
   const BY: Record<Team, string> = { housekeeping: 'u-cleaning', maintenance: 'u-maintenance', reception: 'u-reception', kitchen: 'u-kitchen' }
   const now = resortToday(), today = Date.now()
-  const unitsToday = [...new Set(tasks(now, now).filter(t => t.unit_id !== null).map(t => t.unit_id))]
+  const unitsToday = [...new Set(tasks(now, now).filter(t => t.unit_id !== null && needsCheck(t)).map(t => t.unit_id))]
   let k = 0
   for (const t of tasks(addDays(now, -30), now)) {
     k = (k * 31 + 17) % 101
     const live = t.due === now
     // Today: the first unit is finished and waits for its second check, the second is approved, the third is half done
     const pos = unitsToday.indexOf(t.unit_id)
-    if (live ? (t.unit_id === null ? needsCheck(t) || k > 45 : pos > 2 || (pos === 2 && t.sort !== 50)) : k > 95 && !t.asks_level) continue
+    if (live && t.frequency === 'breakfast' ? t.unit_id !== 1 : live ? (t.unit_id === null ? needsCheck(t) || k > 45 : pos > 2 || (pos === 2 && t.sort !== 50)) : k > 95 && !t.asks_level) continue
     const at = live ? today - (40 - t.sort / 10) * 60000 : parseISO(t.due).getTime() + (10 + k % 7) * 3600000
     const weeks = Math.round((parseISO(now).getTime() - parseISO(t.due).getTime()) / (7 * 86400000))
     const ok = needsCheck(t) && (!live || pos === 1)
     checks.set(key(t), { status: 'done', by: BY[t.team], note: '', level: t.asks_level ? (t.title.startsWith('Mezout') ? 35 + weeks * 15 : 80 - weeks * 5) : null, photo_path: null, done_by_name: WHO[t.team], done_at: iso(at),
-      approved_by_name: ok ? (k % 3 ? 'Maya' : 'Front desk manager') : null, approved_at: ok ? iso(at + 25 * 60000) : null })
+      approved_by_name: ok ? (k % 3 ? 'Maya' : 'Front desk manager') : null, approved_at: ok ? iso(at + 25 * 60000) : null, answer: t.frequency === 'breakfast' ? live || k > 4 : null })
   }
   const P = (days: number, unit_id: number | null, place: string, description: string, by: string, x: Partial<Problem> = {}) =>
     problems.push({ id: id(), unit_id, unit_name: db.units.find(u => u.id === unit_id)?.name ?? null, place, task: null, description, photo_path: null, reported_by_name: by, created_at: iso(today - days * 86400000 - 7200000), status: 'open',
@@ -131,8 +130,10 @@ export function demoStaff({ db, me, need, log, delay, settings }: Ctx): StaffApi
     async completeTask(t, r) {
       need('admin', 'manager', 'staff'); deny(boss() || inTeam(t.team))
       const old = checks.get(key(t))
-      if (old?.status === 'done') throw new Error('This task is already done.')
-      checks.set(key(t), { status: 'done', by: me().id, note: r.note.trim(), level: r.level, photo_path: url(r.photo), done_by_name: who(r.name), done_at: iso(), approved_by_name: boss() ? who() : null, approved_at: boss() ? iso() : null })
+      const ask = t.frequency === 'breakfast'
+      if (ask && r.answer === undefined) throw new Error('Answer yes or no.')
+      if (old?.status === 'done' && !(ask && t.due === resortToday())) throw new Error('This task is already done.')
+      checks.set(key(t), { status: 'done', by: me().id, note: r.note.trim(), level: r.level, photo_path: url(r.photo), done_by_name: who(r.name), done_at: iso(), approved_by_name: boss() ? who() : null, approved_at: boss() ? iso() : null, answer: ask ? r.answer! : null })
       const w = waitingWork(group(t))[0]
       if (w) tell(['manager', 'admin'], ['reception'], workKey(t), `${label(t)}: ${t.team === 'housekeeping' ? 'cleaning finished' : 'maintenance done'}`, `By ${who(r.name)}. Please check and approve.`)
     },
@@ -159,6 +160,12 @@ export function demoStaff({ db, me, need, log, delay, settings }: Ctx): StaffApi
       const d = resortToday()
       return delay(Object.fromEntries(db.reservations.filter(r => r.status === 'confirmed' && r.check_in <= d && d <= r.check_out).map(r => [r.id,
         { guest_name: db.clients.find(c => c.id === r.client_id)?.full_name ?? '', remaining: balance(r.id), waiting: waiting(r.id), currency: settings().currency, extra_beds: r.extra_beds }])))
+    },
+    async unitNotes() {
+      if (!inTeam('housekeeping')) return []
+      const d = resortToday()
+      return delay(db.reservations.filter(r => r.status === 'confirmed' && r.check_in <= d && d < r.check_out && (r.extra_beds > 0 || r.staff_note))
+        .map(r => ({ unit_id: r.unit_id, unit_name: unitOf(r.id), extra_beds: r.extra_beds, note: r.staff_note })).sort((a, b) => a.unit_id - b.unit_id))
     },
     async reportCollected(rid, amount, note, name) {
       deny(inTeam('reception'))

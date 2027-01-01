@@ -19,6 +19,7 @@ const STATE: Record<TaskState, { label: string; badge: string }> = {
   done_late: { label: 'Done late', badge: 'bg-amber-100 text-amber-900' },
   redo: { label: 'Sent back', badge: 'bg-amber-400 text-stone-900' },
 }
+const look = (t: Task) => t.answer === null ? STATE[t.state] : t.answer ? { label: 'Served', badge: STATE.done.badge } : { label: 'Not served', badge: STATE.late.badge }
 const key = taskKey
 const HISTORY = 30
 
@@ -52,7 +53,7 @@ export default function StaffMonitor() {
   const today = all.filter(t => t.due === day || (t.state === 'done_late' && resortDay(new Date(t.done_at!)) === day))
   const done = today.filter(isDone).length
   // Late and sent-back work stays here until it is done or closed. Missed: yesterday's, so it is seen once.
-  const attention = all.filter(t => t.state === 'redo' || t.state === 'late' || (t.state === 'missed' && t.due === addDays(now, -1)))
+  const attention = all.filter(t => t.state === 'redo' || t.state === 'late' || (t.answer === false && t.due === now) || (t.state === 'missed' && t.due === addDays(now, -1)))
   const week = all.filter(t => t.due > addDays(now, -8) && t.due < now)
   // One tile per task that asks for a level (mezout, water tank), newest reading first
   const levels = [...new Set(all.filter(t => t.asks_level || t.level !== null).map(t => t.template_id))].sort((a, b) => a - b)
@@ -136,7 +137,7 @@ function Row({ t, withDay, onOpen }: { t: Task; withDay?: boolean; onOpen(t: Tas
       <button className="w-full flex items-center justify-between gap-3 py-2.5 text-left min-h-[48px]" onClick={() => onOpen(t)}>
         <span className="text-sm min-w-0">{withDay && <b>{t.unit_name || t.place || TEAM_LABEL[t.team]}: </b>}{t.title}{t.level !== null && ` · ${t.level}%`}{t.photo_path && ' 📷'}
           <span className="block text-xs text-stone-700/60 break-words">{withDay && `Due ${fmtDate(t.due)}`}{withDay && t.done_at && ' · '}{t.done_at && `${t.done_by_name}, ${fmtDateTime(t.done_at)}`}{t.approved_at && ` · approved by ${t.approved_by_name}`}{t.note && ` · ${t.note}`}</span></span>
-        <span className={`badge shrink-0 ${STATE[t.state].badge}`}>{STATE[t.state].label}</span>
+        <span className={`badge shrink-0 ${look(t).badge}`}>{look(t).label}</span>
       </button>
     </li>
   )
@@ -149,12 +150,12 @@ function Detail({ t, edit, onClose, onChanged }: { t: Task; edit: boolean; onClo
   return (
     <Modal title={t.unit_name || t.place || TEAM_LABEL[t.team]} onClose={onClose}>
       <div className="space-y-4 text-sm">
-        <div className="flex items-start justify-between gap-3"><p className="font-medium text-base">{t.title}</p><span className={`badge shrink-0 ${STATE[t.state].badge}`}>{STATE[t.state].label}</span></div>
+        <div className="flex items-start justify-between gap-3"><p className="font-medium text-base">{t.title}</p><span className={`badge shrink-0 ${look(t).badge}`}>{look(t).label}</span></div>
         <p>Due {fmtDate(t.due, { weekday: 'long', day: 'numeric', month: 'long' })}{t.done_at && <><br />Done by <b>{t.done_by_name}</b>, {fmtDateTime(t.done_at)}</>}{t.approved_at && <><br />Approved by <b>{t.approved_by_name}</b>, {fmtDateTime(t.approved_at)}</>}</p>
         {t.level !== null && <p>Level: <b>{t.level}%</b></p>}
         {t.note && <p dir="auto" className="bg-sand-100 rounded-xl p-3 whitespace-pre-wrap break-words">{t.note}</p>}
         <TaskPhoto path={t.photo_path} lang="en" />
-        {edit && isDone(t) && (bad ? <Reason label="What is not good?" send="Send back to the team" busy={busy} lang="en" onCancel={() => setBad(false)} onSend={r => run(() => api.sendBack(t, r, ''), () => { toast('Sent back'); onChanged() })} />
+        {edit && isDone(t) && t.answer === null && (bad ? <Reason label="What is not good?" send="Send back to the team" busy={busy} lang="en" onCancel={() => setBad(false)} onSend={r => run(() => api.sendBack(t, r, ''), () => { toast('Sent back'); onChanged() })} />
           : <button className="btn-outline" onClick={() => setBad(true)}>Not good, send back</button>)}
       </div>
     </Modal>

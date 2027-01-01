@@ -132,6 +132,7 @@ export function supabaseApi(url: string, anonKey: string): Api {
       const rows = ok(await sb.rpc('get_reception_guests')) as (ReceptionGuest & { reservation_id: string })[]
       return Object.fromEntries(rows.map(({ reservation_id, ...g }) => [reservation_id, { ...g, remaining: Number(g.remaining), waiting: Number(g.waiting) }]))
     },
+    async unitNotes() { return ok(await sb.rpc('get_unit_notes')) },
     async reportCollected(id, amount, note, name) { await act('report_collected', { p_reservation: id, p_amount: amount, p_note: note, p_name: name || null }) },
     async listCollections() {
       const rows = ok(await sb.from('collections').select('id, reservation_id, amount, note, collected_by_name, created_at, reservation:reservations(unit:units(name), client:clients(full_name))').eq('status', 'waiting').order('created_at'))
@@ -140,7 +141,7 @@ export function supabaseApi(url: string, anonKey: string): Api {
     },
     async recordCollection(id, method) { await act('handle_collection', { p_id: id, p_record: true, p_method: method }) },
     async refuseCollection(id, reason) { await act('handle_collection', { p_id: id, p_record: false, p_reason: reason }) },
-    async completeTask(t, r) { await act('complete_task', { ...which(t), p_note: r.note, p_level: r.level, p_photo: await upload(r.photo), p_name: r.name || null }) },
+    async completeTask(t, r) { await act('complete_task', { ...which(t), p_note: r.note, p_level: r.level, p_photo: await upload(r.photo), p_name: r.name || null, p_answer: r.answer ?? null }) },
     async approveWork(t, name) { await act('approve_work', { ...which(t), p_name: name || null }) },
     async sendBack(t, reason, name) { await act('send_back', { ...which(t), p_reason: reason, p_name: name || null }) },
     async listProblems() { return all<Problem>('get_problems', {}) },

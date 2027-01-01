@@ -36,7 +36,7 @@ const ROLE_HELP: Record<Role, string> = {
   manager: 'Bookings, clients, payments and reports.',
   auditor: 'Read-only: all data, financials and the audit log.',
   viewer: 'Occupied units, number of guests, breakfast and staff notes. No names, no money.',
-  staff: 'Only their own checklists, plus guest numbers, breakfast and staff notes for today. No money. Only the Reception team sees guest names and what is left to pay.',
+  staff: 'Only their own checklists, nothing else for Maintenance. Cleaning also sees the notes per unit, Kitchen the breakfast list. Only Reception sees guest names and what is left to pay.',
 }
 
 function TeamPicker({ teams, shared, onChange }: { teams: Team[]; shared: boolean; onChange(teams: Team[], shared: boolean): void }) {

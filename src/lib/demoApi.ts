@@ -109,6 +109,8 @@ export function demoApi(): DemoApi {
     },
 
     async availability(from, to) {
+      const m = me()
+      if (m.role === 'staff' && !m.teams.some(t => t === 'kitchen' || t === 'reception')) return delay([])
       return delay(db.reservations.filter(r => r.status !== 'cancelled' && r.check_out >= from && r.check_in <= to)
         .map(({ id, unit_id, check_in, check_out, status, guests, breakfast, staff_note }) => ({ id, unit_id, check_in, check_out, status, guests, breakfast, staff_note })))
     },

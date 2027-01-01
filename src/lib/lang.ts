@@ -22,6 +22,7 @@ const en = {
   problems: 'Problems', noProblems: 'No open problems.', newProblem: 'Report a problem', where: 'Where?', wholeResort: 'Resort, no specific place', otherPlace: 'Another place…', placeName: 'Name of the place',
   open: 'Open', solved: 'Solved, to check', fixed: 'Fixed', reportedBy: 'Reported by', solvedBy: 'Solved by', checkedBy: 'Checked by', markSolved: 'Mark as solved', whatDone: 'What did you do? (optional)', fixedOk: 'Yes, it is fixed', notFixed: 'Not fixed', stillOpen: 'Not fixed yet',
   toPay: 'Left to pay', paid: 'Nothing left to pay', collected: 'Collected, waiting for the manager', takeMoney: 'I took the payment', amount: 'Amount received', badAmount: 'Check the amount.', moneyHint: 'Give the money to the manager. They get an alert now, record it and check the guest in.',
+  served: 'Served', notServed: 'Not served', yes: 'Yes', no: 'No', change: 'Change', fromTomorrow: 'from tomorrow', whyNotServed: 'Why not? (optional)', unitNotes: 'Notes per unit',
   extraBeds: (n: number) => n === 0 ? 'No extra bed' : `${n} extra bed${n === 1 ? '' : 's'}`,
 }
 const ar: typeof en = {
@@ -36,6 +37,7 @@ const ar: typeof en = {
   problems: 'المشاكل', noProblems: 'لا مشاكل مفتوحة.', newProblem: 'التبليغ عن مشكلة', where: 'أين؟', wholeResort: 'المنتجع، بدون مكان محدد', otherPlace: 'مكان آخر…', placeName: 'اسم المكان',
   open: 'مفتوحة', solved: 'حُلّت، بانتظار الفحص', fixed: 'تمّ الإصلاح', reportedBy: 'بلّغ عنها', solvedBy: 'حلّها', checkedBy: 'فحصها', markSolved: 'تمّ الحل', whatDone: 'ماذا فعلت؟ (اختياري)', fixedOk: 'نعم، تمّ الإصلاح', notFixed: 'لم تُصلَح', stillOpen: 'لم تُصلَح بعد',
   toPay: 'الباقي للدفع', paid: 'لا شيء باقٍ للدفع', collected: 'تمّ القبض، بانتظار المدير', takeMoney: 'قبضت المبلغ', amount: 'المبلغ المقبوض', badAmount: 'تأكّد من المبلغ.', moneyHint: 'سلّم المبلغ إلى المدير. يصله تنبيه الآن، فيسجّل الدفعة ويُدخل الضيف.',
+  served: 'قُدّم', notServed: 'لم يُقدَّم', yes: 'نعم', no: 'لا', change: 'تغيير', fromTomorrow: 'من الغد', whyNotServed: 'لماذا؟ (اختياري)', unitNotes: 'ملاحظات الوحدات',
   extraBeds: n => n === 0 ? 'بدون سرير إضافي' : `أسرّة إضافية: ${n}`,
 }
 export const L = { en, ar }

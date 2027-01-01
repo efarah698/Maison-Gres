@@ -16,6 +16,44 @@ do $$ begin
   end if;
 end $$;
 
+-- Breakfast is answered Yes or No for each unit that has it. Runs once.
+do $$ begin
+  if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'task_checks' and column_name = 'answer') then
+    alter table public.task_checks add column answer boolean;
+    alter table public.task_templates drop constraint if exists task_templates_frequency_check;
+    alter table public.task_templates add constraint task_templates_frequency_check
+      check (frequency in ('daily','weekly','checkout','arrival','stay') or (frequency = 'breakfast' and team = 'kitchen'));
+    update public.task_templates set frequency = 'breakfast' where team = 'kitchen' and title = 'Breakfast served';
+    update public.task_templates set active = false where team = 'kitchen' and title = 'Fridges checked';
+    delete from public.task_templates t where team = 'kitchen' and title = 'Fridges checked'
+      and not exists (select 1 from public.task_checks c where c.template_id = t.id);
+  end if;
+end $$;
+
+-- What is due, as in 0010, plus breakfast: guests who slept here last night, so departures count and today's arrivals don't.
+create or replace function public.due_tasks(p_from date, p_to date)
+returns table (template_id int, unit_id int, due date)
+language sql stable security definer set search_path = public as $$
+  with d as (select g::date as day from generate_series(p_from::timestamp, p_to::timestamp, interval '1 day') g),
+  t as (
+    select tt.*, d.day from public.task_templates tt cross join d
+    where tt.active and d.day >= tt.starts_on
+      and (tt.months is null or extract(month from d.day)::int = any(tt.months))
+  )
+  select t.id, null::int, t.day from t
+  where t.frequency = 'daily' or (t.frequency = 'weekly' and extract(dow from t.day)::int = t.weekday)
+  union
+  select t.id, r.unit_id, t.day from t
+  join public.reservations r on (r.status::text = 'confirmed' or (r.status::text <> 'cancelled' and r.checked_in_at is not null))
+    and ((t.frequency = 'checkout' and r.check_out = t.day)
+      or (t.frequency = 'arrival' and r.check_in = t.day)
+      or (t.frequency = 'stay' and r.check_in < t.day and t.day < r.check_out)
+      or (t.frequency = 'breakfast' and r.breakfast and r.check_in < t.day and t.day <= r.check_out))
+  join public.units u on u.id = r.unit_id and u.active
+$$;
+create or replace function public.task_open_until(p_frequency text, p_due date) returns date
+language sql immutable as $$ select case when p_frequency in ('daily', 'stay', 'breakfast') then p_due else p_due + 6 end $$;
+
 -- 2. Problems get their own log: a task can be done and still have a problem to fix.
 create table if not exists public.problems (
   id uuid primary key default gen_random_uuid(),
@@ -95,6 +133,30 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.profiles where id = auth.uid() and active and role::text = 'staff' and teams && p_teams)
 $$;
 
+-- Who stays when is for the kitchen and reception. Cleaning gets only the notes per unit, maintenance nothing.
+create or replace function public.get_availability(p_from date, p_to date)
+returns table (id uuid, unit_id int, check_in date, check_out date, status public.res_status, guests int, breakfast boolean, staff_note text)
+language sql stable security definer set search_path = public as $$
+  select r.id, r.unit_id, r.check_in, r.check_out, r.status, r.guests, r.breakfast, r.staff_note
+  from public.reservations r
+  where public.my_role() is not null
+    and (not public.has_role('staff') or public.in_team('kitchen', 'reception'))
+    and r.status <> 'cancelled'
+    and r.check_out >= p_from and r.check_in <= p_to
+  order by r.check_in
+$$;
+create or replace function public.get_unit_notes()
+returns table (unit_id int, unit_name text, extra_beds int, note text)
+language sql stable security definer set search_path = public as $$
+  select r.unit_id, u.name, r.extra_beds, r.staff_note
+  from public.reservations r join public.units u on u.id = r.unit_id
+  where public.in_team('housekeeping') and r.status::text = 'confirmed'
+    -- not the guests leaving today: the unit is prepared for the next ones
+    and r.check_in <= public.resort_day(now()) and public.resort_day(now()) < r.check_out
+    and (r.extra_beds > 0 or trim(r.staff_note) <> '')
+  order by r.unit_id
+$$;
+
 -- Reception checks the work, maintenance fixes what is photographed: both may open task photos.
 drop policy if exists task_photos_read on storage.objects;
 create policy task_photos_read on storage.objects for select to authenticated using (
@@ -158,7 +220,7 @@ drop function if exists public.get_tasks(date, date);
 create function public.get_tasks(p_from date, p_to date)
 returns table (template_id int, team text, place text, place_ar text, title text, title_ar text, frequency text, unit_id int, unit_name text, due date,
   photo_required boolean, asks_level boolean, sort int, state text, note text, level int, photo_path text, done_by_name text, done_at timestamptz,
-  done_by_me boolean, approved_by_name text, approved_at timestamptz)
+  done_by_me boolean, approved_by_name text, approved_at timestamptz, answer boolean)
 language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
 declare
@@ -190,7 +252,7 @@ begin
       when d.due = v_today then 'todo'
       when public.task_open_until(t.frequency, d.due) >= v_today then 'late'
       else 'missed' end,
-    coalesce(c.note, ''), c.level, c.photo_path, c.done_by_name, c.done_at, coalesce(c.done_by = auth.uid(), false), c.approved_by_name, c.approved_at
+    coalesce(c.note, ''), c.level, c.photo_path, c.done_by_name, c.done_at, coalesce(c.done_by = auth.uid(), false), c.approved_by_name, c.approved_at, c.answer
   from due d
   join public.task_templates t on t.id = d.template_id
   left join public.units u on u.id = d.unit_id
@@ -202,9 +264,10 @@ end $$;
 -- 7. Tick a task. The last tick of a unit or place alerts reception and the manager.
 --    Work ticked by a manager or admin counts as approved. Admins get every alert a manager gets.
 drop function if exists public.complete_task(int, int, date, text, text, int, text, text);
+drop function if exists public.complete_task(int, int, date, text, int, text, text);
 drop function if exists public.reopen_task(int, int, date);
 create or replace function public.complete_task(p_template int, p_unit int, p_due date,
-  p_note text default '', p_level int default null, p_photo text default null, p_name text default null)
+  p_note text default '', p_level int default null, p_photo text default null, p_name text default null, p_answer boolean default null)
 returns void language plpgsql security definer set search_path = public as $$
 declare
   t public.task_templates;
@@ -229,21 +292,22 @@ begin
     raise exception 'This task is not on the list any more. Refresh the page.';
   end if;
   v_name := public.actor_name(p_name);
+  if t.frequency = 'breakfast' and p_answer is null then raise exception 'Answer yes or no.'; end if;
   if not v_boss then
     if (case when v_redo then p_due + 6 else public.task_open_until(t.frequency, p_due) end) < v_today then raise exception 'Too late: this task is closed.'; end if;
-    if t.photo_required and p_photo is null then raise exception 'A photo is required.'; end if;
+    if t.photo_required and p_photo is null and p_answer is distinct from false then raise exception 'A photo is required.'; end if;
     if t.asks_level and p_level is null then raise exception 'Write the level (0 to 100).'; end if;
   end if;
   perform public.need_fresh_photo(p_photo);
 
-  insert into public.task_checks as c (template_id, unit_id, due, status, note, level, photo_path, done_by, done_by_name, approved_by, approved_by_name, approved_at)
-  values (p_template, p_unit, p_due, 'done', coalesce(trim(p_note), ''), p_level, p_photo, auth.uid(), v_name,
+  insert into public.task_checks as c (template_id, unit_id, due, status, note, level, photo_path, answer, done_by, done_by_name, approved_by, approved_by_name, approved_at)
+  values (p_template, p_unit, p_due, 'done', coalesce(trim(p_note), ''), p_level, p_photo, case when t.frequency = 'breakfast' then p_answer end, auth.uid(), v_name,
     case when v_boss then auth.uid() end, case when v_boss then v_name end, case when v_boss then now() end)
   on conflict (template_id, (coalesce(unit_id, 0)), due) do update set
     status = 'done', note = excluded.note, level = coalesce(excluded.level, c.level), photo_path = coalesce(excluded.photo_path, c.photo_path),
-    done_by = excluded.done_by, done_by_name = excluded.done_by_name, done_at = now(),
+    answer = excluded.answer, done_by = excluded.done_by, done_by_name = excluded.done_by_name, done_at = now(),
     approved_by = excluded.approved_by, approved_by_name = excluded.approved_by_name, approved_at = excluded.approved_at
-  where c.status = 'redo';
+  where c.status = 'redo' or (t.frequency = 'breakfast' and p_due = v_today); -- a wrong Yes or No can be changed the same day
   if not found then raise exception 'This task is already done.'; end if;
 
   if t.team in ('housekeeping', 'maintenance') then
@@ -288,6 +352,7 @@ create or replace function public.send_back(p_template int, p_unit int, p_due da
 language plpgsql security definer set search_path = public as $$
 declare t public.task_templates; v_boss boolean := public.has_role('admin', 'manager'); v_name text; v_label text; v_ref text;
 begin
+  if exists (select 1 from public.task_templates where id = p_template and frequency = 'breakfast') then raise exception 'Breakfast is only Yes or No. It can''t be sent back.'; end if;
   select * into t from public.task_templates where id = p_template;
   if not found or not (v_boss or (public.in_team('reception') and t.team in ('housekeeping', 'maintenance'))) then
     raise exception 'Your role is not allowed to do that.' using errcode = '42501';
@@ -490,7 +555,7 @@ do $$ declare f text; begin
   foreach f in array array['actor_name(text)', 'need_fresh_photo(text)', 'send_alert(text[],text[],text,text,text)', 'work_rows(int,int,date)', 'balance_of(uuid)'] loop
     execute 'revoke execute on function public.' || f || ' from public, anon, authenticated';
   end loop;
-  foreach f in array array['in_team(text[])', 'get_tasks(date,date)', 'complete_task(int,int,date,text,int,text,text)', 'approve_work(int,int,date,text)',
+  foreach f in array array['in_team(text[])', 'get_tasks(date,date)', 'complete_task(int,int,date,text,int,text,text,boolean)', 'get_unit_notes()', 'approve_work(int,int,date,text)',
     'send_back(int,int,date,text,text)', 'report_problem(text,int,text,int,text,text)', 'solve_problem(uuid,text,text,text)', 'confirm_problem(uuid,boolean,text,text)',
     'get_problems()', 'get_reception_guests()', 'report_collected(uuid,numeric,text,text)', 'handle_collection(uuid,boolean,text,text)', 'read_alerts()', 'save_push(text,text,text)', 'drop_push(text)'] loop
     execute 'revoke execute on function public.' || f || ' from public, anon';

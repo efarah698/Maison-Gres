@@ -45,7 +45,7 @@ export const can = (role: Role | undefined, p: Perm) => !!role && PERMS[role].in
 
 export const TEAMS: Team[] = ['housekeeping', 'maintenance', 'reception', 'kitchen']
 export const TEAM_LABEL: Record<Team, string> = { housekeeping: 'Cleaning', maintenance: 'Maintenance', reception: 'Reception', kitchen: 'Kitchen' }
-export type Frequency = 'daily' | 'weekly' | 'checkout' | 'arrival' | 'stay'
+export type Frequency = 'daily' | 'weekly' | 'checkout' | 'arrival' | 'stay' | 'breakfast'
 export interface TaskTemplate {
   id: number; team: Team
   /** Somewhere that is not a unit, such as the public restroom. Empty = a general task. */
@@ -65,8 +65,12 @@ export interface Task {
   photo_required: boolean; asks_level: boolean; sort: number
   state: TaskState; note: string; level: number | null; photo_path: string | null; done_by_name: string | null; done_at: string | null
   done_by_me: boolean; approved_by_name: string | null; approved_at: string | null
+  /** Breakfast only: served, yes or no. */
+  answer: boolean | null
 }
-export interface TaskReport { note: string; level: number | null; photo: Blob | null; name: string }
+export interface TaskReport { note: string; level: number | null; photo: Blob | null; name: string; answer?: boolean }
+/** What cleaning needs to know about a unit in use today. */
+export interface UnitNote { unit_id: number; unit_name: string; extra_beds: number; note: string }
 /** open -> solved (maintenance) -> confirmed (reception or manager) */
 export interface Problem {
   id: string; unit_id: number | null; unit_name: string | null; place: string; task: string | null; description: string; photo_path: string | null

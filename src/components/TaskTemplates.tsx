@@ -8,7 +8,7 @@ import { Field, Modal } from './ui'
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const FREQ: Record<Frequency, string> = {
-  daily: 'Every day', weekly: 'Every week', checkout: 'Each unit, on check-out day', arrival: 'Each unit, on arrival day', stay: 'Each occupied unit, every day of the stay',
+  daily: 'Every day', weekly: 'Every week', checkout: 'Each unit, on check-out day', arrival: 'Each unit, on arrival day', stay: 'Each occupied unit, every day of the stay', breakfast: 'Yes or No for each unit with breakfast, every morning',
 }
 type Draft = Omit<TaskTemplate, 'id'> & { id?: number }
 const when = (t: Draft) => `${t.frequency === 'weekly' ? `Every ${DAYS[t.weekday]}` : FREQ[t.frequency]}${t.months ? ` · ${[...t.months].sort((a, b) => a - b).map(m => MONTHS[m - 1]).join(', ')}` : ''}${t.photo_required ? ' · photo' : ''}${t.asks_level ? ' · level %' : ''}`
@@ -51,8 +51,8 @@ export default function TaskTemplates({ onSaved }: { onSaved(): void }) {
           <form onSubmit={save} className="space-y-3">
             <Field label="Task"><input className="input" required maxLength={120} value={f.title} onChange={e => setF({ ...f, title: e.target.value })} /></Field>
             <Field label="Task in Arabic"><input className="input" dir="rtl" maxLength={120} value={f.title_ar} onChange={e => setF({ ...f, title_ar: e.target.value })} /></Field>
-            <Field label="Team"><select className="input" value={f.team} onChange={e => setF({ ...f, team: e.target.value as Team })}>{TEAMS.map(t => <option key={t} value={t}>{TEAM_LABEL[t]}</option>)}</select></Field>
-            <Field label="When"><select className="input" value={f.frequency} onChange={e => setF({ ...f, frequency: e.target.value as Frequency })}>{(Object.keys(FREQ) as Frequency[]).map(k => <option key={k} value={k}>{FREQ[k]}</option>)}</select></Field>
+            <Field label="Team"><select className="input" value={f.team} onChange={e => setF({ ...f, team: e.target.value as Team, frequency: f.frequency === 'breakfast' ? 'daily' : f.frequency })}>{TEAMS.map(t => <option key={t} value={t}>{TEAM_LABEL[t]}</option>)}</select></Field>
+            <Field label="When"><select className="input" value={f.frequency} onChange={e => setF({ ...f, frequency: e.target.value as Frequency })}>{(Object.keys(FREQ) as Frequency[]).filter(k => k !== 'breakfast' || f.team === 'kitchen').map(k => <option key={k} value={k}>{FREQ[k]}</option>)}</select></Field>
             {site && <>
               <Field label="Place, if not a unit (e.g. Public restroom). Leave empty for a general task"><input className="input" list="mg-places" maxLength={60} value={f.place} onChange={e => setF({ ...f, place: e.target.value, place_ar: places.find(p => p[0] === e.target.value)?.[1] ?? f.place_ar })} /></Field>
               <datalist id="mg-places">{places.map(([p]) => <option key={p} value={p} />)}</datalist>

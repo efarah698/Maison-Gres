@@ -42,6 +42,8 @@ Create one test user per role (Admin → Users → Add user), then sign in as ea
 - [ ] Sees only the tasks of their own team(s), no amounts
 - [ ] Reception sees today's guests: name, breakfast, extra bed, notes and what is left to pay. **Must not** see a total, a nightly price, a phone number or a Check in button.
 - [ ] Cleaning, Kitchen and Maintenance → **must not** see any name
+- [ ] Maintenance sees no guest list. Cleaning sees only extra beds and notes per unit, no guest numbers
+- [ ] Kitchen: Yes or No for each unit with breakfast; a No shows in red on the Admin's Staff page
 - [ ] "Done" on a photo task without a photo → **must fail**
 - [ ] Cleaning finishes a unit → Reception, Manager and IT Admin get an alert
 - [ ] Reception taps "Not OK" with a reason → Cleaning sees it and can redo it. Then Reception approves → Manager and IT Admin get an alert
