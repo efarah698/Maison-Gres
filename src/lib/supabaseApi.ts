@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Api } from './api'
-import type { ImportResult, AccountEntry, Business, Laundry, StockItem, StockMove, Availability, Client, Collection, Payment, Problem, ReceptionGuest, ReservationFull, Task, Unit } from './types'
+import type { ImportResult, AccountEntry, Business, Laundry, LinenCount, LinenMove, LinenStock, StockItem, StockMove, Availability, Client, Collection, Payment, Problem, ReceptionGuest, ReservationFull, Task, Unit } from './types'
 import { addDays, DEFAULT_EXTRA_BED_RATE, enrich, resortToday } from './util'
 import { forgetPush } from './push'
 import { DEFAULT_TEMPLATES } from './messaging'
@@ -131,7 +131,7 @@ export function supabaseApi(url: string, anonKey: string): Api {
       return ok(await sb.from('audit_log').select('*').order('created_at', { ascending: false }).limit(limit))
     },
     async exportAll() {
-      const tables = ['units', 'clients', 'reservations', 'payments', 'settings', 'guest_messages', 'profiles', 'task_templates', 'task_checks', 'problems', 'collections', 'account_categories', 'account_entries', 'stock_items', 'stock_moves', 'linen_items', 'laundry_batches', 'laundry_lines', 'audit_log'] as const
+      const tables = ['units', 'clients', 'reservations', 'payments', 'settings', 'guest_messages', 'profiles', 'task_templates', 'task_checks', 'problems', 'collections', 'account_categories', 'account_entries', 'stock_items', 'stock_moves', 'linen_items', 'laundry_batches', 'laundry_lines', 'linen_counts', 'linen_count_lines', 'linen_moves', 'audit_log'] as const
       const res = await Promise.all(tables.map(t => sb.from(t).select('*')))
       return { exported_at: new Date().toISOString(), ...Object.fromEntries(tables.map((t, i) => [t, ok(res[i])])) }
     },
@@ -219,13 +219,21 @@ export function supabaseApi(url: string, anonKey: string): Api {
       return [...ok(open), ...ok(closed)] as Laundry[]
     },
     async listLinen() { return ok(await sb.from('linen_items').select('*').order('id')) },
-    async saveLinen({ id, name, name_ar, active }) {
-      const row = { name, name_ar, active }
+    async saveLinen({ id, name, name_ar, active, washed }) {
+      const row = { name, name_ar, active, washed }
       ok(id ? await sb.from('linen_items').update(row).eq('id', id) : await sb.from('linen_items').insert(row))
     },
     async sendLaundry(l) { ok(await sb.rpc('send_laundry', { p_lines: l.lines, p_unit: l.unit_id, p_note: l.note, p_name: l.name || null })) },
     async receiveLaundry(id, r) { await act('receive_laundry', { p_batch: id, p_lines: r.lines, p_close: r.close, p_note: r.note, p_name: r.name || null }) },
     async cancelLaundry(id, name) { ok(await sb.rpc('cancel_laundry', { p_batch: id, p_name: name || null })) },
+    async linenStock() { return ok(await sb.rpc('get_linen_stock')) as LinenStock[] },
+    async listLinenCounts() { return ok(await sb.from('linen_counts').select('*, lines:linen_count_lines(item_id, rooms, here, out, expected, added_by_name, added_at)').order('counted_at', { ascending: false }).limit(40)) as LinenCount[] },
+    async listLinenMoves() { return ok(await sb.from('linen_moves').select('*').order('id', { ascending: false }).limit(50)) as LinenMove[] },
+    async saveLinenCount(c) { await act('save_linen_count', { p_lines: c.lines, p_note: c.note, p_name: c.name || null }) },
+    async countLinenItem(l, name) { await act('count_linen_item', { p_item: l.item, p_rooms: l.rooms, p_here: l.here, p_out: l.out, p_name: name || null }) },
+    async cancelLinenCount(id, name) { ok(await sb.rpc('cancel_linen_count', { p_id: id, p_name: name || null })) },
+    async importLinen(rows, day, off) { await act('import_linen', { p_rows: rows, p_day: day, p_off: off }) },
+    async moveLinen(itemId, kind, qty, note, name) { await act('move_linen', { p_item: itemId, p_kind: kind, p_qty: qty, p_note: note, p_name: name || null }) },
 
     async getFeedUrl() {
       const { data: { session } } = await sb.auth.getSession()

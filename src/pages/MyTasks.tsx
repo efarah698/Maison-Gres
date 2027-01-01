@@ -8,6 +8,7 @@ import { isDone, needsCheck, taskKey } from '../lib/work'
 import { Empty, Modal } from '../components/ui'
 import { PhotoInput, useAction, useStaffName } from '../components/TaskBits'
 import { ProblemsPanel, ReportProblem } from '../components/Problems'
+import LinenDue from '../components/LinenDue'
 import Review from '../components/Review'
 
 const label = (t: Task, lang: Lang) => (lang === 'ar' && t.title_ar) || t.title
@@ -105,6 +106,7 @@ export default function MyTasks() {
 
       {me?.teams.length === 0 && <div className="card p-4 mb-4 text-sm">{s.noTeam}</div>}
       {reception && all && <Review tasks={all} lang={lang} onChanged={load} />}
+      {reception && <LinenDue lang={lang} />}
       {(kitchen || reception) && guestList}
       {all && todo.length === 0 && me?.teams.length !== 0 && <div className="card mb-4"><Empty>{s.empty}</Empty></div>}
 

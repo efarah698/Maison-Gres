@@ -4,6 +4,8 @@ import { useApp } from '../lib/app'
 import { L, type Lang } from '../lib/lang'
 import { can, type Laundry as Batch, type LinenItem } from '../lib/types'
 import { errMsg, fmtDateTime, nights, resortDay, resortToday } from '../lib/util'
+import { useSearchParams } from 'react-router-dom'
+import LinenStock from './LinenStock'
 import ListEditor from './ListEditor'
 import { Box, useAction, useStaffName } from './TaskBits'
 import { Empty, Modal } from './ui'
@@ -12,8 +14,20 @@ const BADGE = { out: 'bg-amber-100 text-amber-900', back: 'bg-emerald-100 text-e
 const SLOW = 3 // days out before it shows in red
 const age = (b: Batch) => Math.max(0, nights(resortDay(new Date(b.sent_at)), resortToday()))
 
-/** Sheets and towels sent out to be washed, counted again when they come back. */
+/** Two parts: what goes out to be washed, and everything the resort owns. */
 export default function Laundry({ lang }: { lang: Lang }) {
+  const [params, setParams] = useSearchParams()
+  const stock = params.get('view') === 'linen', s = L[lang]
+  return (
+    <div>
+      <div className="grid grid-cols-2 gap-2 mb-4 md:max-w-sm">{[false, true].map(v => <button key={String(v)} aria-pressed={stock === v} className={stock === v ? 'btn-primary' : 'btn-outline'} onClick={() => setParams(v ? { view: 'linen' } : {}, { replace: true })}>{v ? s.linenStock : s.washing}</button>)}</div>
+      {stock ? <LinenStock lang={lang} /> : <Washing lang={lang} />}
+    </div>
+  )
+}
+
+/** Sheets and towels sent out to be washed, counted again when they come back. */
+function Washing({ lang }: { lang: Lang }) {
   const { me, units, version, toast } = useApp()
   const s = L[lang]
   const edit = can(me?.role, 'edit'), act = edit || me?.role === 'staff'
@@ -43,9 +57,10 @@ export default function Laundry({ lang }: { lang: Lang }) {
       <Box title={`${s.outNow}${out.length ? ` (${out.length})` : ''}`}>{out.length === 0 ? <p className="text-sm text-stone-700/60 mt-1">{s.nothingOut}</p> : <ul className="divide-y divide-sand-200">{out.map(row)}</ul>}</Box>
       {missing.length > 0 && <Box title={`${s.missing} (${missing.length})`} tone="!border-red-200"><ul className="divide-y divide-sand-200">{missing.map(row)}</ul></Box>}
       <Box title={s.history}>{rest.length === 0 ? <p className="text-sm text-stone-700/60 mt-1">{s.noHistory}</p> : <ul className="divide-y divide-sand-200">{rest.map(row)}</ul>}</Box>
-      {adding && <SendForm linen={linen.filter(i => i.active)} item={item} lang={lang} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); toast(s.saved); load() }} />}
+      {adding && <SendForm linen={linen.filter(i => i.active && i.washed !== false)} item={item} lang={lang} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); toast(s.saved); load() }} />}
       {cur && <Detail b={cur} title={where(cur)} item={item} act={act} lang={lang} onClose={() => setOpen(null)} onChanged={() => { setOpen(null); toast(s.saved); load() }} />}
-      {setup && <ListEditor<Omit<LinenItem, 'id'> & { id?: number }> title="Laundry list" rows={linen} blank={{ name: '', name_ar: '', active: true }} onSave={i => api.saveLinen(i)} onClose={() => setSetup(false)} onSaved={load} />}
+      {setup && <ListEditor<Omit<LinenItem, 'id'> & { id?: number }> title="Laundry list" rows={linen} blank={{ name: '', name_ar: '', active: true, washed: true }} info={i => i.washed === false ? 'Counted, never sent to the laundry' : ''} onSave={i => api.saveLinen(i)}
+        fields={(i, set) => <label className="flex items-center gap-2 text-sm min-h-[36px]"><input type="checkbox" checked={i.washed !== false} onChange={e => set({ washed: e.target.checked })} /> Goes to the laundry</label>} onClose={() => setSetup(false)} onSaved={load} />}
     </div>
   )
 }

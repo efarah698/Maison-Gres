@@ -11,6 +11,7 @@ import UnitsCalendar from '../components/UnitsCalendar'
 import { guestsLabel, StaffNote, StayLine, TodaySheet } from '../components/StayInfo'
 import Collections from '../components/Collections'
 import RatesEditor from '../components/RatesEditor'
+import LinenDue from '../components/LinenDue'
 import { can } from '../lib/types'
 
 export default function Dashboard() {
@@ -34,6 +35,7 @@ export default function Dashboard() {
       <PageHeader title={`Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 18 ? 'afternoon' : 'evening'}${me?.full_name ? ', ' + me.full_name.split(' ')[0] : ''}`}
         sub={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
         actions={can(me?.role, 'edit') ? <><Link className="btn-accent" to="/office/accounting?add=bill">+ Add a bill</Link><button className="btn-outline" onClick={() => setRates(true)}>Nightly rates</button></> : undefined} />
+      {can(me?.role, 'edit') && <LinenDue lang="en" />}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
         <Stat label="Occupied tonight" value={`${occupied} / ${active.length}`} />
