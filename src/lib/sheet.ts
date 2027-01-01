@@ -68,7 +68,7 @@ export type Field = 'name' | 'qty' | 'measure' | 'category' | 'minimum' | 'name_
 /** Best match first. Checked against the whole heading, then against its words. */
 const WORDS: Record<Field, string[]> = {
   name: ['item', 'items', 'item name', 'name', 'product', 'description', 'article', 'designation', 'désignation', 'material', 'الصنف', 'صنف', 'الاسم', 'اسم', 'المادة', 'البيان'],
-  qty: ['quantity', 'qty', 'quantité', 'quantite', 'qté', 'count', 'total', 'stock', 'balance', 'number', 'nb', 'pcs', 'الكمية', 'كمية', 'العدد', 'عدد', 'المجموع'],
+  qty: ['existe', 'quantity', 'qty', 'quantité', 'quantite', 'qté', 'count', 'total', 'stock', 'balance', 'number', 'nb', 'pcs', 'الكمية', 'كمية', 'العدد', 'عدد', 'المجموع'],
   measure: ['unit', 'units', 'uom', 'measure', 'unité', 'unite', 'الوحدة', 'وحدة'],
   category: ['category', 'group', 'type', 'section', 'department', 'family', 'location', 'area', 'catégorie', 'categorie', 'الفئة', 'فئة', 'القسم', 'النوع', 'المكان'],
   minimum: ['minimum', 'min', 'reorder', 'par level', 'الحد الأدنى', 'الحد الادنى'],

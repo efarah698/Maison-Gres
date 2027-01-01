@@ -41,6 +41,10 @@ create table if not exists public.linen_moves (
   done_by_name text not null,
   done_at timestamptz not null default clock_timestamp()
 );
+-- Added after the first copy of this file, so that running it again is enough
+alter table public.linen_counts add column if not exists imported boolean not null default false; -- from Excel: only the totals are known
+alter table public.linen_items add column if not exists washed boolean not null default true;     -- false = counted, but never sent to the laundry (a folding bed)
+grant insert (washed), update (washed) on public.linen_items to authenticated;
 
 -- 2. Access: read only. Every change goes through the functions below.
 do $$ declare t text; begin
@@ -142,9 +146,43 @@ begin
   end if;
 end $$;
 
--- 7. Who may call what
+-- 7. The first count, from an Excel list. p_rows: [{"name": "Bath towel", "name_ar": "", "qty": 80, "washed": true}, ...]. No qty = not counted yet.
+--    p_off: switch off the items that are not in the list, such as the example names of update 8.
+create or replace function public.import_linen(p_rows jsonb, p_day date, p_off boolean default false) returns void
+language plpgsql security definer set search_path = public as $$
+declare r record; v_id uuid; v_item int; v_items int[] := '{}'; v_name text;
+begin
+  if not public.has_role('admin', 'manager') then raise exception 'Your role is not allowed to do that.' using errcode = '42501'; end if;
+  perform pg_advisory_xact_lock(hashtext('linen'));
+  if exists (select 1 from public.linen_counts where cancelled_at is null) then
+    raise exception 'The laundry stock was already counted. Import is only for the first count: cancel the old one first.';
+  end if;
+  if p_day is null or p_day > public.resort_day(now()) then raise exception 'Choose the day of the count.'; end if;
+  if not exists (select 1 from jsonb_to_recordset(p_rows) as x(qty numeric) where x.qty is not null) then raise exception 'There is no quantity in this list.'; end if;
+  v_name := public.actor_name(null);
+  insert into public.linen_counts (counted_by, counted_by_name, imported, counted_at)
+    values (auth.uid(), v_name, true, least(clock_timestamp(), (p_day + time '12:00') at time zone 'Asia/Beirut')) returning id into v_id;
+  for r in select trim(x.name) as name, left(coalesce(trim(x.name_ar), ''), 60) as name_ar, x.qty, coalesce(x.washed, true) as washed
+    from rows from (jsonb_to_recordset(p_rows) as (name text, name_ar text, qty numeric, washed boolean)) with ordinality as x(name, name_ar, qty, washed, n) order by x.n loop
+    if coalesce(r.name, '') = '' or length(r.name) > 60 then raise exception 'Every item needs a name of 60 letters at most.'; end if;
+    if r.qty is not null and (r.qty <> trunc(r.qty) or r.qty not between 0 and 9999) then raise exception 'Check the quantity of %.', r.name; end if;
+    select id into v_item from public.linen_items where public.stock_key(name) = public.stock_key(r.name) order by id limit 1;
+    if v_item is null then
+      insert into public.linen_items (name, name_ar, washed) values (r.name, r.name_ar, r.washed) returning id into v_item;
+    elsif v_item = any(v_items) then raise exception '% is in the list twice.', r.name;
+    else
+      update public.linen_items set active = true, washed = r.washed, name_ar = coalesce(nullif(name_ar, ''), r.name_ar) where id = v_item;
+    end if;
+    v_items := v_items || v_item;
+    if r.qty is not null then insert into public.linen_count_lines (count_id, item_id, rooms, here, out) values (v_id, v_item, 0, r.qty, 0); end if;
+  end loop;
+  if p_off then update public.linen_items set active = false where active and id <> all(v_items); end if;
+  perform public.send_alert(array['manager', 'admin'], '{}', 'laundry|linen|' || v_id, 'Laundry stock: first count done', 'Imported from Excel by ' || v_name || '.');
+end $$;
+
+-- 8. Who may call what
 do $$ declare f text; begin
-  foreach f in array array['get_linen_stock()', 'save_linen_count(jsonb,text,text)', 'cancel_linen_count(uuid,text)', 'move_linen(int,text,int,text,text)'] loop
+  foreach f in array array['get_linen_stock()', 'save_linen_count(jsonb,text,text)', 'cancel_linen_count(uuid,text)', 'move_linen(int,text,int,text,text)', 'import_linen(jsonb,date,boolean)'] loop
     execute 'revoke execute on function public.' || f || ' from public, anon';
     execute 'grant execute on function public.' || f || ' to authenticated';
   end loop;

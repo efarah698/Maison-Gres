@@ -77,6 +77,7 @@ This proves the protection is in the database, not just hidden buttons.
 
 ## Laundry stock (update 9)
 - [ ] Reception: "Time to count" shows on Tasks; the count can't be sent until every item has both numbers
+- [ ] Manager: import the first count from Excel; empty quantities show "not counted yet", and items marked "no" are not offered under Send laundry
 - [ ] Manager and IT Admin get an alert with what is missing; the reminder disappears for 3 months
 - [ ] Bought or thrown away changes what we own, and the next count doesn't call it missing
 - [ ] Kitchen, Cleaning, Maintenance and Viewer see none of it

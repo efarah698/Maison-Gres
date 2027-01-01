@@ -57,9 +57,10 @@ function Washing({ lang }: { lang: Lang }) {
       <Box title={`${s.outNow}${out.length ? ` (${out.length})` : ''}`}>{out.length === 0 ? <p className="text-sm text-stone-700/60 mt-1">{s.nothingOut}</p> : <ul className="divide-y divide-sand-200">{out.map(row)}</ul>}</Box>
       {missing.length > 0 && <Box title={`${s.missing} (${missing.length})`} tone="!border-red-200"><ul className="divide-y divide-sand-200">{missing.map(row)}</ul></Box>}
       <Box title={s.history}>{rest.length === 0 ? <p className="text-sm text-stone-700/60 mt-1">{s.noHistory}</p> : <ul className="divide-y divide-sand-200">{rest.map(row)}</ul>}</Box>
-      {adding && <SendForm linen={linen.filter(i => i.active)} item={item} lang={lang} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); toast(s.saved); load() }} />}
+      {adding && <SendForm linen={linen.filter(i => i.active && i.washed !== false)} item={item} lang={lang} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); toast(s.saved); load() }} />}
       {cur && <Detail b={cur} title={where(cur)} item={item} act={act} lang={lang} onClose={() => setOpen(null)} onChanged={() => { setOpen(null); toast(s.saved); load() }} />}
-      {setup && <ListEditor<Omit<LinenItem, 'id'> & { id?: number }> title="Laundry list" rows={linen} blank={{ name: '', name_ar: '', active: true }} onSave={i => api.saveLinen(i)} onClose={() => setSetup(false)} onSaved={load} />}
+      {setup && <ListEditor<Omit<LinenItem, 'id'> & { id?: number }> title="Laundry list" rows={linen} blank={{ name: '', name_ar: '', active: true, washed: true }} info={i => i.washed === false ? 'Counted, never sent to the laundry' : ''} onSave={i => api.saveLinen(i)}
+        fields={(i, set) => <label className="flex items-center gap-2 text-sm min-h-[36px]"><input type="checkbox" checked={i.washed !== false} onChange={e => set({ washed: e.target.checked })} /> Goes to the laundry</label>} onClose={() => setSetup(false)} onSaved={load} />}
     </div>
   )
 }

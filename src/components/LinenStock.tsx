@@ -5,6 +5,7 @@ import { L, type Lang } from '../lib/lang'
 import { can, type LinenCount, type LinenItem, type LinenMove, type LinenStock as Owned } from '../lib/types'
 import { errMsg, fmtDate, fmtDateTime, resortToday } from '../lib/util'
 import { nextLinenCount } from './LinenDue'
+import LinenImport from './LinenImport'
 import { Box, useAction, useStaffName } from './TaskBits'
 import { Empty, Modal } from './ui'
 
@@ -18,7 +19,7 @@ export default function LinenStock({ lang }: { lang: Lang }) {
   const s = L[lang]
   const act = can(me?.role, 'edit') || me?.role === 'staff'
   const [data, setData] = useState<{ linen: LinenItem[]; stock: Owned[]; counts: LinenCount[]; moves: LinenMove[] } | null>(null)
-  const [open, setOpen] = useState<'count' | 'move' | LinenCount | null>(null)
+  const [open, setOpen] = useState<'count' | 'move' | 'import' | LinenCount | null>(null)
   const load = useCallback(() => Promise.all([api.listLinen(), api.linenStock(), api.listLinenCounts(), api.listLinenMoves()])
     .then(([linen, stock, counts, moves]) => setData({ linen, stock, counts, moves })).catch(e => toast(errMsg(e), 'err')), [toast])
   useEffect(() => { load() }, [load, version])
@@ -33,6 +34,7 @@ export default function LinenStock({ lang }: { lang: Lang }) {
       <div className={`card p-4 mb-4 ${due ? '!border-clay-500/50' : ''}`}>
         <h2 className="text-xl font-semibold leading-tight">{!next ? s.linenFirst : due ? s.linenDue : `${s.nextCount}: ${fmtDate(next, { day: 'numeric', month: 'long', year: 'numeric' })}`}</h2>
         <p className="text-sm text-stone-700/70">{s.linenHint}</p>
+        {!next && can(me?.role, 'edit') && <button className="btn-accent w-full md:w-auto !min-h-[48px] mt-3" onClick={() => setOpen('import')}>Import the first count from Excel</button>}
         {act && active.length > 0 && <div className="flex flex-wrap gap-2 mt-3">
           <button className={`${due ? 'btn-accent' : 'btn-outline'} flex-1 md:flex-none !min-h-[48px]`} onClick={() => setOpen('count')}>{s.countAll}</button>
           {next && <button className="btn-outline flex-1 md:flex-none !min-h-[48px]" onClick={() => setOpen('move')}>{s.boughtOrGone}</button>}</div>}
@@ -52,6 +54,7 @@ export default function LinenStock({ lang }: { lang: Lang }) {
       {moves.length > 0 && <Box title={s.boughtOrGone}><ul className="divide-y divide-sand-200 text-sm">{moves.map(m => (
         <li key={m.id} className="py-2 flex justify-between gap-3"><span className="min-w-0">{m.kind === 'in' ? s.bought : s.thrown}: {item(m.item_id)}{m.note && <span dir="auto" className="block break-words text-stone-700/70">{m.note}</span>}<span className="block text-xs text-stone-700/60">{m.done_by_name}, {fmtDateTime(m.done_at)}</span></span><b dir="ltr" className="tabular-nums shrink-0">{signed(m.kind === 'in' ? m.qty : -m.qty)}</b></li>))}</ul></Box>}
       {open === 'count' && <CountForm linen={active} out={id => of(id)?.at_laundry ?? 0} item={item} lang={lang} onRefresh={load} onClose={() => setOpen(null)} onSaved={saved} />}
+      {open === 'import' && <LinenImport linen={active} onClose={() => setOpen(null)} onSaved={saved} />}
       {open === 'move' && <MoveForm linen={active} item={item} lang={lang} onClose={() => setOpen(null)} onSaved={saved} />}
       {open && typeof open === 'object' && <Detail c={open} item={item} latest={counts.find(c => !c.cancelled_at)?.id === open.id} lang={lang} onClose={() => setOpen(null)} onChanged={saved} />}
     </div>
@@ -138,11 +141,11 @@ function Detail({ c, item, latest, lang, onClose, onChanged }: { c: LinenCount; 
   return (
     <Modal title={s.linenStock} onClose={onClose}>
       <div className="space-y-4 text-sm">
-        <p><b>{c.counted_by_name}</b>, {fmtDateTime(c.counted_at)}{c.cancelled_at && <><br />{s.cancelled}: {c.cancelled_by_name}, {fmtDateTime(c.cancelled_at)}</>}</p>
+        <p><b>{c.counted_by_name}</b>, {fmtDateTime(c.counted_at)}{c.imported && ' · Excel'}{c.cancelled_at && <><br />{s.cancelled}: {c.cancelled_by_name}, {fmtDateTime(c.cancelled_at)}</>}</p>
         {c.note && <p dir="auto" className="bg-sand-100 rounded-xl p-3 break-words">{c.note}</p>}
-        <table className="w-full"><thead><tr><th className="th !px-0"></th>{[s.unitsCol, s.storeCol, s.laundryCol, s.total, s.diff].map(h => <th key={h} className="th !px-1 !text-end !text-[10px] !tracking-normal">{h}</th>)}</tr></thead>
-          <tbody>{[...c.lines].sort((a, b) => a.item_id - b.item_id).map(l => <tr key={l.item_id}><td className="td !px-0 !whitespace-normal">{item(l.item_id)}</td>{[l.rooms, l.here, l.out].map((q, k) => <td key={k} className="td !px-1 text-end tabular-nums">{q}</td>)}<td className="td !px-1 text-end tabular-nums font-semibold">{total(l)}</td>
-            <td dir="ltr" className={`td !px-1 text-end tabular-nums font-semibold ${diff(l) < 0 ? 'text-red-700' : ''}`}>{l.expected === null ? '·' : signed(diff(l))}</td></tr>)}</tbody></table>
+        <table className="w-full"><thead><tr><th className="th !px-0"></th>{(c.imported ? [s.total] : [s.unitsCol, s.storeCol, s.laundryCol, s.total, s.diff]).map(h => <th key={h} className="th !px-1 !text-end !text-[10px] !tracking-normal">{h}</th>)}</tr></thead>
+          <tbody>{[...c.lines].sort((a, b) => a.item_id - b.item_id).map(l => <tr key={l.item_id}><td className="td !px-0 !whitespace-normal">{item(l.item_id)}</td>{!c.imported && [l.rooms, l.here, l.out].map((q, k) => <td key={k} className="td !px-1 text-end tabular-nums">{q}</td>)}<td className="td !px-1 text-end tabular-nums font-semibold">{total(l)}</td>
+            {!c.imported && <td dir="ltr" className={`td !px-1 text-end tabular-nums font-semibold ${diff(l) < 0 ? 'text-red-700' : ''}`}>{l.expected === null ? '·' : signed(diff(l))}</td>}</tr>)}</tbody></table>
         {latest && can(me?.role, 'edit') && <button className="btn-danger w-full" disabled={busy} onClick={() => confirm('Cancel this count? The numbers go back to the count before.') && run(() => api.cancelLinenCount(c.id, ''), onChanged)}>{s.cancelCount}</button>}
       </div>
     </Modal>

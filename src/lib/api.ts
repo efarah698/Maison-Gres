@@ -1,4 +1,4 @@
-import type { ImportResult, StockRow, StockTeam, Business, AccountCategory, AccountEntry, Laundry, LinenItem, LinenCount, LinenMove, LinenStock, MoveKind, NewEntry, StockItem, StockMove, Alert, Collection, NewProblem, Problem, ReceptionGuest, GuestMessage, AuditEntry, Availability, Client, Me, Payment, Profile, Reservation, ReservationFull, Role, Settings, Task, TaskReport, TaskTemplate, Team, Unit, UnitNote } from './types'
+import type { ImportResult, StockRow, StockTeam, Business, AccountCategory, AccountEntry, Laundry, LinenItem, LinenCount, LinenMove, LinenRow, LinenStock, MoveKind, NewEntry, StockItem, StockMove, Alert, Collection, NewProblem, Problem, ReceptionGuest, GuestMessage, AuditEntry, Availability, Client, Me, Payment, Profile, Reservation, ReservationFull, Role, Settings, Task, TaskReport, TaskTemplate, Team, Unit, UnitNote } from './types'
 import { supabaseApi } from './supabaseApi'
 import { demoApi } from './demoApi'
 
@@ -108,6 +108,8 @@ export interface Api {
   /** Every active item. out = what the screen showed at the laundry. */
   saveLinenCount(c: { lines: { item: number; rooms: number; here: number; out: number }[]; note: string; name: string }): Promise<void>
   cancelLinenCount(id: string, name: string): Promise<void>
+  /** The first count, from Excel. off = switch off the items that are not in the list. Admin and Manager. */
+  importLinen(rows: LinenRow[], day: string, off: boolean): Promise<void>
   /** in = bought, out = thrown away. */
   moveLinen(itemId: number, kind: 'in' | 'out', qty: number, note: string, name: string): Promise<void>
 

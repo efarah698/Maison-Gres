@@ -219,8 +219,8 @@ export function supabaseApi(url: string, anonKey: string): Api {
       return [...ok(open), ...ok(closed)] as Laundry[]
     },
     async listLinen() { return ok(await sb.from('linen_items').select('*').order('id')) },
-    async saveLinen({ id, name, name_ar, active }) {
-      const row = { name, name_ar, active }
+    async saveLinen({ id, name, name_ar, active, washed }) {
+      const row = { name, name_ar, active, washed }
       ok(id ? await sb.from('linen_items').update(row).eq('id', id) : await sb.from('linen_items').insert(row))
     },
     async sendLaundry(l) { ok(await sb.rpc('send_laundry', { p_lines: l.lines, p_unit: l.unit_id, p_note: l.note, p_name: l.name || null })) },
@@ -231,6 +231,7 @@ export function supabaseApi(url: string, anonKey: string): Api {
     async listLinenMoves() { return ok(await sb.from('linen_moves').select('*').order('id', { ascending: false }).limit(50)) as LinenMove[] },
     async saveLinenCount(c) { await act('save_linen_count', { p_lines: c.lines, p_note: c.note, p_name: c.name || null }) },
     async cancelLinenCount(id, name) { ok(await sb.rpc('cancel_linen_count', { p_id: id, p_name: name || null })) },
+    async importLinen(rows, day, off) { await act('import_linen', { p_rows: rows, p_day: day, p_off: off }) },
     async moveLinen(itemId, kind, qty, note, name) { await act('move_linen', { p_item: itemId, p_kind: kind, p_qty: qty, p_note: note, p_name: name || null }) },
 
     async getFeedUrl() {
