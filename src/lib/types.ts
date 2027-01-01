@@ -122,6 +122,12 @@ export type MoveKind = 'in' | 'out' | 'count'
 export interface StockMove { id: number; item_id: number; kind: MoveKind; change: number; balance: number; note: string; done_by_name: string; done_at: string; day: string; imported: boolean }
 export interface LinenItem { id: number; name: string; name_ar: string; active: boolean }
 export interface LaundryLine { item_id: number; sent: number; returned: number }
+/** owned = last count + bought - thrown away. null = never counted. */
+export interface LinenStock { item_id: number; owned: number | null; at_laundry: number }
+/** expected = what should have been there. null = the first count of this item. */
+export interface LinenCountLine { item_id: number; rooms: number; here: number; out: number; expected: number | null }
+export interface LinenCount { id: string; note: string; counted_by_name: string; counted_at: string; cancelled_at: string | null; cancelled_by_name: string | null; lines: LinenCountLine[] }
+export interface LinenMove { id: number; item_id: number; kind: 'in' | 'out'; qty: number; note: string; done_by_name: string; done_at: string }
 /** missing = closed, but some pieces never came back. */
 export interface Laundry {
   id: string; unit_id: number | null; note: string; status: 'out' | 'back' | 'missing' | 'cancelled'; sent_by: string | null; sent_by_name: string; sent_at: string

@@ -1,4 +1,4 @@
-import type { ImportResult, StockRow, StockTeam, Business, AccountCategory, AccountEntry, Laundry, LinenItem, MoveKind, NewEntry, StockItem, StockMove, Alert, Collection, NewProblem, Problem, ReceptionGuest, GuestMessage, AuditEntry, Availability, Client, Me, Payment, Profile, Reservation, ReservationFull, Role, Settings, Task, TaskReport, TaskTemplate, Team, Unit, UnitNote } from './types'
+import type { ImportResult, StockRow, StockTeam, Business, AccountCategory, AccountEntry, Laundry, LinenItem, LinenCount, LinenMove, LinenStock, MoveKind, NewEntry, StockItem, StockMove, Alert, Collection, NewProblem, Problem, ReceptionGuest, GuestMessage, AuditEntry, Availability, Client, Me, Payment, Profile, Reservation, ReservationFull, Role, Settings, Task, TaskReport, TaskTemplate, Team, Unit, UnitNote } from './types'
 import { supabaseApi } from './supabaseApi'
 import { demoApi } from './demoApi'
 
@@ -100,6 +100,16 @@ export interface Api {
   /** close = nothing more is coming, the rest is missing. */
   receiveLaundry(id: string, r: { lines: { item: number; qty: number }[]; close: boolean; note: string; name: string }): Promise<void>
   cancelLaundry(id: string, name: string): Promise<void>
+  /** What the resort owns of each item, and what is at the laundry now. */
+  linenStock(): Promise<LinenStock[]>
+  /** Latest first. */
+  listLinenCounts(): Promise<LinenCount[]>
+  listLinenMoves(): Promise<LinenMove[]>
+  /** Every active item. out = what the screen showed at the laundry. */
+  saveLinenCount(c: { lines: { item: number; rooms: number; here: number; out: number }[]; note: string; name: string }): Promise<void>
+  cancelLinenCount(id: string, name: string): Promise<void>
+  /** in = bought, out = thrown away. */
+  moveLinen(itemId: number, kind: 'in' | 'out', qty: number, note: string, name: string): Promise<void>
 
   getFeedUrl(): Promise<string | null>
   rotateFeed(): Promise<string>

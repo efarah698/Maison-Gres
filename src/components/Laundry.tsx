@@ -4,6 +4,8 @@ import { useApp } from '../lib/app'
 import { L, type Lang } from '../lib/lang'
 import { can, type Laundry as Batch, type LinenItem } from '../lib/types'
 import { errMsg, fmtDateTime, nights, resortDay, resortToday } from '../lib/util'
+import { useSearchParams } from 'react-router-dom'
+import LinenStock from './LinenStock'
 import ListEditor from './ListEditor'
 import { Box, useAction, useStaffName } from './TaskBits'
 import { Empty, Modal } from './ui'
@@ -12,8 +14,20 @@ const BADGE = { out: 'bg-amber-100 text-amber-900', back: 'bg-emerald-100 text-e
 const SLOW = 3 // days out before it shows in red
 const age = (b: Batch) => Math.max(0, nights(resortDay(new Date(b.sent_at)), resortToday()))
 
-/** Sheets and towels sent out to be washed, counted again when they come back. */
+/** Two parts: what goes out to be washed, and everything the resort owns. */
 export default function Laundry({ lang }: { lang: Lang }) {
+  const [params, setParams] = useSearchParams()
+  const stock = params.get('view') === 'linen', s = L[lang]
+  return (
+    <div>
+      <div className="grid grid-cols-2 gap-2 mb-4 md:max-w-sm">{[false, true].map(v => <button key={String(v)} aria-pressed={stock === v} className={stock === v ? 'btn-primary' : 'btn-outline'} onClick={() => setParams(v ? { view: 'linen' } : {}, { replace: true })}>{v ? s.linenStock : s.washing}</button>)}</div>
+      {stock ? <LinenStock lang={lang} /> : <Washing lang={lang} />}
+    </div>
+  )
+}
+
+/** Sheets and towels sent out to be washed, counted again when they come back. */
+function Washing({ lang }: { lang: Lang }) {
   const { me, units, version, toast } = useApp()
   const s = L[lang]
   const edit = can(me?.role, 'edit'), act = edit || me?.role === 'staff'

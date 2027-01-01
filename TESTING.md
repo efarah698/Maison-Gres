@@ -75,6 +75,12 @@ This proves the protection is in the database, not just hidden buttons.
 - [ ] Reception and Kitchen have "Count the stock" on Mondays
 - [ ] Reception: send laundry, receive part of it, close the rest as missing; Manager and IT Admin get an alert
 
+## Laundry stock (update 9)
+- [ ] Reception: "Time to count" shows on Tasks; the count can't be sent until every item has both numbers
+- [ ] Manager and IT Admin get an alert with what is missing; the reminder disappears for 3 months
+- [ ] Bought or thrown away changes what we own, and the next count doesn't call it missing
+- [ ] Kitchen, Cleaning, Maintenance and Viewer see none of it
+
 ## Phone reminders
 - [ ] iPhone: subscribed with **Remove Alerts OFF**; a booking for tomorrow shows an alert at 9:00 today
 - [ ] Android: notification rule "1 day before at 9:00" added on the subscribed calendar

@@ -187,7 +187,7 @@ function Audit() {
     <div>
       <div className="flex flex-wrap gap-2 items-center mb-3">
         <select className="input !w-auto" value={table} onChange={e => setTable(e.target.value)}>
-          <option value="">All tables</option>{['reservations', 'payments', 'clients', 'units', 'profiles', 'settings', 'task_checks', 'task_templates', 'problems', 'collections', 'account_entries', 'account_categories', 'stock_items', 'laundry_batches', 'linen_items'].map(t => <option key={t}>{t}</option>)}
+          <option value="">All tables</option>{['reservations', 'payments', 'clients', 'units', 'profiles', 'settings', 'task_checks', 'task_templates', 'problems', 'collections', 'account_entries', 'account_categories', 'stock_items', 'laundry_batches', 'linen_items', 'linen_counts', 'linen_moves'].map(t => <option key={t}>{t}</option>)}
         </select>
         <span className="text-xs text-stone-700/60">Written by the database itself. Nobody, including the IT Admin, can edit or delete entries from the app.</span>
       </div>
