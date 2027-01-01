@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { useApp } from '../lib/app'
-import { guess, quantity, readSheets, type Cell, type Field as Col, type Mapping, type Sheet } from '../lib/sheet'
+import { guess, inventoryDay, isTotal, quantity, readSheets, type Cell, type Field as Col, type Mapping, type Sheet } from '../lib/sheet'
 import type { ImportResult, StockRow, StockTeam } from '../lib/types'
 import { errMsg, resortToday } from '../lib/util'
 import { useAction } from './TaskBits'
@@ -12,15 +12,15 @@ interface Line extends StockRow { line: number; merged: number; problem: string 
 const key = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase()
 
 /** One line per item. The same item on several rows (one per room, for example) is added together. */
-function toLines(rows: Cell[][], header: number, map: Mapping): Line[] {
+function toLines(rows: Cell[][], header: number, map: Mapping, group: string): Line[] {
   const out = new Map<string, Line>()
   const at = (r: Cell[], f: Col) => map[f] === undefined ? null : r[map[f]!] ?? null
   const str = (c: Cell) => String(c ?? '').replace(/\s+/g, ' ').trim()
   rows.forEach((r, i) => {
     const name = str(at(r, 'name'))
-    if (i <= header || !name) return
+    if (i <= header || !name || isTotal(name)) return
     const raw = at(r, 'qty'), q = quantity(raw), min = quantity(at(r, 'minimum')).n
-    const l: Line = { line: i + 1, merged: 1, name, name_ar: str(at(r, 'name_ar')).slice(0, 80), category: str(at(r, 'category')).slice(0, 40), measure: (str(at(r, 'measure')) || q.measure).slice(0, 20), minimum: min !== null && min >= 0 ? min : null, qty: q.n,
+    const l: Line = { line: i + 1, merged: 1, name, name_ar: str(at(r, 'name_ar')).slice(0, 80), category: (str(at(r, 'category')) || group).slice(0, 40), measure: (str(at(r, 'measure')) || q.measure).slice(0, 20), minimum: min !== null && min >= 0 ? min : null, qty: q.n,
       problem: name.length > 80 ? 'The name is too long' : q.n !== null && (q.n < 0 || q.n > 1000000) ? 'Check the quantity' : q.n === null && str(raw) ? `"${str(raw).slice(0, 30)}" is not a quantity` : '' }
     const same = out.get(key(name))
     if (!same) { out.set(key(name), l); return }
@@ -33,7 +33,7 @@ function toLines(rows: Cell[][], header: number, map: Mapping): Line[] {
 }
 
 /** Excel to stock: choose the file, check every line, then save. */
-export default function StockImport({ team: first, onClose, onSaved }: { team: StockTeam; onClose(): void; onSaved(team: StockTeam): void }) {
+export default function StockImport({ team: first, onClose, onSaved }: { team: StockTeam; onClose(): void; onSaved(team: StockTeam, finished: boolean): void }) {
   const { toast } = useApp()
   const { busy, run } = useAction()
   const [sheets, setSheets] = useState<Sheet[]>([])
@@ -43,10 +43,11 @@ export default function StockImport({ team: first, onClose, onSaved }: { team: S
   const [header, setHeader] = useState(-1)
   const [map, setMap] = useState<Mapping>({})
   const [off, setOff] = useState<Set<string>>(new Set())
+  const [done, setDone] = useState<number[]>([])
   const [plan, setPlan] = useState<Map<string, ImportResult> | null>(null)
 
   const rows = sheets[pick]?.rows ?? []
-  const lines = useMemo(() => toLines(rows, header, map), [rows, header, map])
+  const lines = useMemo(() => toLines(rows, header, map, sheets.length > 1 ? sheets[pick].name : ''), [rows, header, map, sheets, pick])
   const ready = map.name !== undefined && map.qty !== undefined
   const good = useMemo(() => ready ? lines.filter(l => !l.problem) : [], [lines, ready])
   // Ask the database what each line would do, without saving
@@ -58,13 +59,18 @@ export default function StockImport({ team: first, onClose, onSaved }: { team: S
     return () => { live = false }
   }, [good, team, day, toast])
 
-  const use = (s: Sheet[], i: number) => { const g = guess(s[i]?.rows ?? []); setSheets(s); setPick(i); setHeader(g.header); setMap(g.map); setOff(new Set()) }
+  const use = (s: Sheet[], i: number) => { const g = guess(s[i]?.rows ?? []); setSheets(s); setPick(i); setHeader(g.header); setMap(g.map); setOff(new Set())
+    const d = inventoryDay(s[i]?.rows ?? []), n = s[i]?.name ?? ''
+    if (d && d <= resortToday()) setDay(d)
+    // A suggestion from the sheet's name; the person sees it and can change it
+    if (/non.?food|amenit|clean|recep|linen|bath/i.test(n)) setTeam('reception'); else if (/kitchen|bar|food|drink/i.test(n)) setTeam('kitchen')
+  }
   const open = async (f?: File) => {
     if (!f) return
     try {
       const s = (await readSheets(f)).filter(x => x.rows.some(r => r.some(c => c !== null && c !== '')))
       if (!s.length) throw new Error('This file is empty.')
-      use(s, 0)
+      setDone([]); use(s, 0)
     } catch (e) { toast(errMsg(e), 'err') }
   }
   const does = (l: Line) => l.problem ? undefined : plan?.get(key(l.name))
@@ -73,7 +79,7 @@ export default function StockImport({ team: first, onClose, onSaved }: { team: S
     const p = does(l)
     if (l.problem) return [l.problem, 'text-red-700']
     if (!p) return ['', '']
-    if (p.action === 'add') return [l.qty === null ? 'New, no quantity in the file' : 'New', 'text-emerald-800']
+    if (p.action === 'add') return l.qty === null ? ['New, no quantity in the file', 'text-amber-900'] : !l.measure ? ['New, no unit in the file: it will be counted in pcs', 'text-amber-900'] : ['New', 'text-emerald-800']
     if (p.action === 'update') return [`Now ${p.had} in the app`, 'text-amber-900']
     if (p.action === 'same') return ['Already in the app', 'text-stone-700/60']
     return [p.action === 'newer' ? `Kept at ${p.had}: counted or used in the app on this date or later` : 'The app counts this item in something else. Change it there first', 'text-red-700']
@@ -81,9 +87,13 @@ export default function StockImport({ team: first, onClose, onSaved }: { team: S
   const width = Math.max(0, ...rows.slice(0, 50).map(r => r.length))
   const colName = (i: number) => (header >= 0 && String(rows[header]?.[i] ?? '').trim()) || `Column ${i < 26 ? String.fromCharCode(65 + i) : i + 1}`
   const save = () => run(async () => {
-    const done = await api.importStock(team, day, changes, true)
-    toast(`${done.filter(d => d.action === 'add').length} items added, ${done.filter(d => d.action === 'update').length} updated`)
-  }, () => onSaved(team))
+    const saved = await api.importStock(team, day, changes, true)
+    toast(`${saved.filter(d => d.action === 'add').length} items added, ${saved.filter(d => d.action === 'update').length} updated`)
+  }, () => {
+    const now = [...done, pick], next = sheets.findIndex((_, i) => !now.includes(i))
+    onSaved(team, next < 0)
+    if (next >= 0) { setDone(now); use(sheets, next) } // the file has more sheets: go on with the next one
+  })
 
   return (
     <Modal title="Import from Excel" onClose={onClose} wide>
@@ -92,7 +102,7 @@ export default function StockImport({ team: first, onClose, onSaved }: { team: S
           <input type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" className="sr-only" onChange={e => { open(e.target.files?.[0]); e.target.value = '' }} /></label>
         {!sheets.length ? <p className="text-stone-700/70">Excel (.xlsx) or CSV. Two columns are enough: the item and the quantity. Nothing is saved until you have checked the list.</p> : <>
           <div className="grid sm:grid-cols-3 gap-3">
-            {sheets.length > 1 && <Field label="Sheet"><select className="input" value={pick} onChange={e => use(sheets, Number(e.target.value))}>{sheets.map((s, i) => <option key={i} value={i}>{s.name}</option>)}</select></Field>}
+            {sheets.length > 1 && <Field label="Sheet"><select className="input" value={pick} onChange={e => use(sheets, Number(e.target.value))}>{sheets.map((s, i) => <option key={i} value={i}>{s.name}{done.includes(i) && ' ✓'}</option>)}</select></Field>}
             <Field label="Whose stock"><select className="input" value={team} onChange={e => setTeam(e.target.value as StockTeam)}><option value="reception">Reception</option><option value="kitchen">Kitchen</option></select></Field>
             <Field label="Inventory date"><input className="input" type="date" max={resortToday()} value={day} onChange={e => setDay(e.target.value)} /></Field>
           </div>

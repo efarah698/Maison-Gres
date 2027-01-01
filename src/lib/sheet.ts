@@ -95,6 +95,18 @@ export function guess(rows: Cell[][]): { header: number; map: Mapping } {
   return { header: best.header, map: best.map }
 }
 
+/** The inventory date written above the list, such as "Count date: 1/11/2026". Excel keeps a date as a number of days. */
+export function inventoryDay(rows: Cell[][]): string | null {
+  for (const r of rows.slice(0, 20)) for (let i = 0; i < r.length - 1; i++) {
+    const v = r[i + 1]
+    if (typeof r[i] === 'string' && /\bdate\b|تاريخ/i.test(r[i] as string) && typeof v === 'number' && v > 40000 && v < 60000)
+      return new Date(Date.UTC(1899, 11, 30) + Math.floor(v) * 86400000).toISOString().slice(0, 10)
+  }
+  return null
+}
+/** "Total" or "Number of items" under the list is not an item. */
+export const isTotal = (name: string) => /^(grand |sub ?)?totals?\b|^(number|no\.?|count) of items\b|^المجموع/i.test(name)
+
 /** '1,250', '12 boxes', '٣٥' and 7 are quantities. 'n/a' is not (null). */
 export function quantity(c: Cell | undefined): { n: number | null; measure: string } {
   if (typeof c === 'number') return { n: Number.isFinite(c) ? c : null, measure: '' }

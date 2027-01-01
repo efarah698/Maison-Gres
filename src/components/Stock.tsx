@@ -81,7 +81,7 @@ export default function Stock({ lang }: { lang: Lang }) {
             <Field label="Inventory date"><input className="input" type="date" required max={resortToday()} value={i.day ?? ''} onChange={e => set({ day: e.target.value })} /></Field>
           </div>}
         </>} />}
-      {importing && <StockImport team={team} onClose={() => setImporting(false)} onSaved={t => { setImporting(false); setTeam(t); load() }} />}
+      {importing && <StockImport team={team} onClose={() => setImporting(false)} onSaved={(t, finished) => { if (finished) setImporting(false); setTeam(t); load() }} />}
     </div>
   )
 }
