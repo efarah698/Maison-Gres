@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { useApp } from '../lib/app'
 import { L, type Lang } from '../lib/lang'
-import { can, type Laundry as Batch, type LinenItem } from '../lib/types'
+import { BUSINESS_LABEL, BUSINESSES, can, type Business, type Laundry as Batch, type LinenItem } from '../lib/types'
 import { errMsg, fmtDateTime, nights, resortDay, resortToday } from '../lib/util'
 import { useSearchParams } from 'react-router-dom'
 import LinenStock from './LinenStock'
@@ -17,28 +17,31 @@ const age = (b: Batch) => Math.max(0, nights(resortDay(new Date(b.sent_at)), res
 /** Two parts: what goes out to be washed, and everything the resort owns. */
 export default function Laundry({ lang }: { lang: Lang }) {
   const [params, setParams] = useSearchParams()
-  const stock = params.get('view') === 'linen', s = L[lang]
+  const stock = params.get('view') === 'linen', biz: Business = params.get('of') === 'orea' ? 'orea' : 'gres', s = L[lang]
+  const go = (v: boolean, b: Business) => setParams({ ...(v && { view: 'linen' }), ...(b === 'orea' && { of: b }) }, { replace: true })
   return (
     <div>
-      <div className="grid grid-cols-2 gap-2 mb-4 md:max-w-sm">{[false, true].map(v => <button key={String(v)} aria-pressed={stock === v} className={stock === v ? 'btn-primary' : 'btn-outline'} onClick={() => setParams(v ? { view: 'linen' } : {}, { replace: true })}>{v ? s.linenStock : s.washing}</button>)}</div>
-      {stock ? <LinenStock lang={lang} /> : <Washing lang={lang} />}
+      <div role="group" aria-label={s.whose} className="grid grid-cols-2 gap-1 p-1 mb-3 rounded-2xl bg-sand-200 md:max-w-sm">{BUSINESSES.map(b => <button key={b} aria-pressed={biz === b} className={`rounded-xl min-h-[44px] text-sm font-semibold ${biz === b ? 'bg-white shadow-sm' : 'text-stone-700/70'}`} onClick={() => go(stock, b)}>{BUSINESS_LABEL[b]}</button>)}</div>
+      <div className="grid grid-cols-2 gap-2 mb-4 md:max-w-sm">{[false, true].map(v => <button key={String(v)} aria-pressed={stock === v} className={stock === v ? 'btn-primary' : 'btn-outline'} onClick={() => go(v, biz)}>{v ? s.linenStock : s.washing}</button>)}</div>
+      {stock ? <LinenStock key={biz} biz={biz} lang={lang} /> : <Washing key={biz} biz={biz} lang={lang} />}
     </div>
   )
 }
 
 /** Sheets and towels sent out to be washed, counted again when they come back. */
-function Washing({ lang }: { lang: Lang }) {
+function Washing({ biz, lang }: { biz: Business; lang: Lang }) {
   const { me, units, version, toast } = useApp()
   const s = L[lang]
   const edit = can(me?.role, 'edit'), act = edit || me?.role === 'staff'
-  const [list, setList] = useState<Batch[] | null>(null)
+  const [every, setList] = useState<Batch[] | null>(null)
   const [linen, setLinen] = useState<LinenItem[]>([])
   const [open, setOpen] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [setup, setSetup] = useState(false)
   const load = useCallback(() => { Promise.all([api.listLaundry(), api.listLinen()]).then(([l, i]) => { setLinen(i); setList(l) }).catch(e => toast(errMsg(e), 'err')) }, [toast])
   useEffect(() => { load() }, [load, version])
-  if (!list) return <Empty>…</Empty>
+  if (!every) return <Empty>…</Empty>
+  const list = every.filter(b => !b.business || b.business === biz) // an old trip can hold linen of both
   const item = (id: number) => { const i = linen.find(x => x.id === id); return (lang === 'ar' && i?.name_ar) || i?.name || '?' }
   const where = (b: Batch) => units.find(u => u.id === b.unit_id)?.name ?? s.severalUnits
   const words = (b: Batch, n: (l: Batch['lines'][number]) => number) => b.lines.filter(l => n(l) > 0).map(l => `${n(l)} ${item(l.item_id)}`).join(', ')
@@ -57,9 +60,9 @@ function Washing({ lang }: { lang: Lang }) {
       <Box title={`${s.outNow}${out.length ? ` (${out.length})` : ''}`}>{out.length === 0 ? <p className="text-sm text-stone-700/60 mt-1">{s.nothingOut}</p> : <ul className="divide-y divide-sand-200">{out.map(row)}</ul>}</Box>
       {missing.length > 0 && <Box title={`${s.missing} (${missing.length})`} tone="!border-red-200"><ul className="divide-y divide-sand-200">{missing.map(row)}</ul></Box>}
       <Box title={s.history}>{rest.length === 0 ? <p className="text-sm text-stone-700/60 mt-1">{s.noHistory}</p> : <ul className="divide-y divide-sand-200">{rest.map(row)}</ul>}</Box>
-      {adding && <SendForm linen={linen.filter(i => i.active && i.washed !== false)} item={item} lang={lang} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); toast(s.saved); load() }} />}
+      {adding && <SendForm biz={biz} linen={linen.filter(i => i.business === biz && i.active && i.washed !== false)} item={item} lang={lang} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); toast(s.saved); load() }} />}
       {cur && <Detail b={cur} title={where(cur)} item={item} act={act} lang={lang} onClose={() => setOpen(null)} onChanged={() => { setOpen(null); toast(s.saved); load() }} />}
-      {setup && <ListEditor<Omit<LinenItem, 'id'> & { id?: number }> title="Laundry list" rows={linen} blank={{ name: '', name_ar: '', active: true, washed: true }} info={i => i.washed === false ? 'Counted, never sent to the laundry' : ''} onSave={i => api.saveLinen(i)}
+      {setup && <ListEditor<Omit<LinenItem, 'id'> & { id?: number }> title={`Laundry list, ${BUSINESS_LABEL[biz]}`} rows={linen.filter(i => i.business === biz)} blank={{ business: biz, name: '', name_ar: '', active: true, washed: true }} info={i => i.washed === false ? 'Counted, never sent to the laundry' : ''} onSave={i => api.saveLinen(i)}
         fields={(i, set) => <label className="flex items-center gap-2 text-sm min-h-[36px]"><input type="checkbox" checked={i.washed !== false} onChange={e => set({ washed: e.target.checked })} /> Goes to the laundry</label>} onClose={() => setSetup(false)} onSaved={load} />}
     </div>
   )
@@ -81,7 +84,7 @@ function Count({ label, hint, value, max = 999, onChange }: { label: string; hin
 }
 const toLines = (n: Record<number, number>) => Object.entries(n).filter(([, q]) => q > 0).map(([item, qty]) => ({ item: Number(item), qty }))
 
-function SendForm({ linen, item, lang, onClose, onSaved }: { linen: LinenItem[]; item(id: number): string; lang: Lang; onClose(): void; onSaved(): void }) {
+function SendForm({ biz, linen, item, lang, onClose, onSaved }: { biz: Business; linen: LinenItem[]; item(id: number): string; lang: Lang; onClose(): void; onSaved(): void }) {
   const { units, toast } = useApp()
   const s = L[lang]
   const who = useStaffName()
@@ -97,10 +100,10 @@ function SendForm({ linen, item, lang, onClose, onSaved }: { linen: LinenItem[];
     run(() => api.sendLaundry({ unit_id: Number(unit) || null, note, lines, name: who.name }), onSaved)
   }
   return (
-    <Modal title={s.sendLaundry.replace('+ ', '')} onClose={onClose}>
+    <Modal title={`${s.sendLaundry.replace('+ ', '')}: ${BUSINESS_LABEL[biz]}`} onClose={onClose}>
       <form onSubmit={send} className="space-y-4">
         {who.field(lang)}
-        <label className="block"><span className="label">{s.fromUnit}</span><select className="input" value={unit} onChange={e => setUnit(e.target.value)}><option value="">{s.severalUnits}</option>{units.filter(u => u.active).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
+        <label className="block"><span className="label">{s.fromUnit}</span><select className="input" value={unit} onChange={e => setUnit(e.target.value)}><option value="">{s.severalUnits}</option>{units.filter(u => u.active && u.business === biz).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
         <div>{linen.map(i => <Count key={i.id} label={item(i.id)} value={n[i.id] ?? 0} onChange={q => setN({ ...n, [i.id]: q })} />)}</div>
         <label className="block"><span className="label">{s.note}</span><input className="input" dir="auto" maxLength={300} value={note} onChange={e => setNote(e.target.value)} /></label>
         <div className="flex gap-2"><button className="btn-primary flex-1 !min-h-[48px]" disabled={busy}>{busy ? s.sending : s.send}</button><button type="button" className="btn-ghost" onClick={onClose}>{s.cancel}</button></div>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { useApp } from '../lib/app'
 import { L, type Lang } from '../lib/lang'
-import { can, type LinenCount, type LinenItem, type LinenMove, type LinenStock as Owned } from '../lib/types'
+import { BUSINESS_LABEL, can, type Business, type LinenCount, type LinenItem, type LinenMove, type LinenStock as Owned } from '../lib/types'
 import { errMsg, fmtDate, fmtDateTime, resortToday } from '../lib/util'
 import { nextLinenCount } from './LinenDue'
 import LinenImport from './LinenImport'
@@ -14,7 +14,7 @@ const diff = (l: LinenCount['lines'][number]) => l.expected === null ? 0 : total
 const signed = (n: number) => n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0'
 
 /** Every sheet and towel the resort owns, with a full count every 3 months. */
-export default function LinenStock({ lang }: { lang: Lang }) {
+export default function LinenStock({ biz, lang }: { biz: Business; lang: Lang }) {
   const { me, version, toast, bump } = useApp()
   const s = L[lang]
   const act = can(me?.role, 'edit') || me?.role === 'staff'
@@ -24,7 +24,8 @@ export default function LinenStock({ lang }: { lang: Lang }) {
     .then(([linen, stock, counts, moves]) => setData({ linen, stock, counts, moves })).catch(e => toast(errMsg(e), 'err')), [toast])
   useEffect(() => { load() }, [load, version])
   if (!data) return <Empty>…</Empty>
-  const { linen, stock, counts, moves } = data
+  const { stock } = data, linen = data.linen.filter(i => i.business === biz)
+  const counts = data.counts.filter(c => c.business === biz), moves = data.moves.filter(m => linen.some(i => i.id === m.item_id))
   const item = (id: number) => { const i = linen.find(x => x.id === id); return (lang === 'ar' && i?.name_ar) || i?.name || '?' }
   const active = linen.filter(i => i.active), of = (id: number) => stock.find(x => x.item_id === id)
   const next = nextLinenCount(counts), due = !next || next <= resortToday()
@@ -39,7 +40,7 @@ export default function LinenStock({ lang }: { lang: Lang }) {
           <button className={`${due ? 'btn-accent' : 'btn-outline'} flex-1 md:flex-none !min-h-[48px]`} onClick={() => setOpen('count')}>{s.countAll}</button>
           {next && <button className="btn-outline flex-1 md:flex-none !min-h-[48px]" onClick={() => setOpen('move')}>{s.boughtOrGone}</button>}</div>}
       </div>
-      <Box title={s.linenStock}>
+      <Box title={`${s.linenStock}: ${BUSINESS_LABEL[biz]}`}>
         {active.length === 0 ? <Empty>{s.noItems}</Empty> : <ul className="divide-y divide-sand-200">{active.map(i => { const o = of(i.id); return (
           <li key={i.id} className="py-2.5 flex items-center justify-between gap-3 text-sm">
             <span className="min-w-0"><span className="font-medium break-words">{item(i.id)}</span>{!!o?.at_laundry && <span className="block text-xs text-stone-700/60">{s.atLaundry(o.at_laundry)}</span>}</span>
@@ -53,9 +54,9 @@ export default function LinenStock({ lang }: { lang: Lang }) {
           <span className={`badge shrink-0 ${c.cancelled_at || first ? 'bg-sand-200 text-stone-700' : lost ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800'}`}>{c.cancelled_at ? s.cancelled : first ? s.firstCount : lost ? s.nMissing(lost) : s.nothingMissing}</span></button></li> })}</ul>}</Box>
       {moves.length > 0 && <Box title={s.boughtOrGone}><ul className="divide-y divide-sand-200 text-sm">{moves.map(m => (
         <li key={m.id} className="py-2 flex justify-between gap-3"><span className="min-w-0">{m.kind === 'in' ? s.bought : s.thrown}: {item(m.item_id)}{m.note && <span dir="auto" className="block break-words text-stone-700/70">{m.note}</span>}<span className="block text-xs text-stone-700/60">{m.done_by_name}, {fmtDateTime(m.done_at)}</span></span><b dir="ltr" className="tabular-nums shrink-0">{signed(m.kind === 'in' ? m.qty : -m.qty)}</b></li>))}</ul></Box>}
-      {open === 'count' && <CountForm linen={active} onSend={c => api.saveLinenCount(c)} title={s.countAll} out={id => of(id)?.at_laundry ?? 0} item={item} lang={lang} onRefresh={load} onClose={() => setOpen(null)} onSaved={saved} />}
-      {open === 'import' && <LinenImport linen={active} onClose={() => setOpen(null)} onSaved={saved} />}
-      {open === 'move' && <MoveForm linen={active} item={item} lang={lang} onClose={() => setOpen(null)} onSaved={saved} />}
+      {open === 'count' && <CountForm linen={active} onSend={c => api.saveLinenCount(c)} title={`${s.countAll}: ${BUSINESS_LABEL[biz]}`} out={id => of(id)?.at_laundry ?? 0} item={item} lang={lang} onRefresh={load} onClose={() => setOpen(null)} onSaved={saved} />}
+      {open === 'import' && <LinenImport linen={data.linen.filter(i => i.active)} biz={biz} onClose={() => setOpen(null)} onSaved={saved} />}
+      {open === 'move' && <MoveForm title={`${s.boughtOrGone}: ${BUSINESS_LABEL[biz]}`} linen={active} item={item} lang={lang} onClose={() => setOpen(null)} onSaved={saved} />}
       {open && typeof open === 'object' && 'washed' in open && <CountForm linen={[open]} one onSend={c => api.countLinenItem(c.lines[0], c.name)} title={item(open.id)} out={id => of(id)?.at_laundry ?? 0} item={item} lang={lang} onRefresh={load} onClose={() => setOpen(null)} onSaved={saved} />}
       {open && typeof open === 'object' && 'lines' in open && <Detail c={open} item={item} latest={counts.find(c => !c.cancelled_at)?.id === open.id} lang={lang} onClose={() => setOpen(null)} onChanged={saved} />}
     </div>
@@ -71,7 +72,7 @@ function CountForm({ linen, one, title, onSend, out, item, lang, onRefresh, onCl
   const s = L[lang]
   const who = useStaffName()
   const { busy, run } = useAction()
-  const key = `mg-linen-count-${me?.id}${one ? `-${linen[0].id}` : ''}`
+  const key = `mg-linen-count-${linen[0]?.business}-${me?.id}${one ? `-${linen[0].id}` : ''}`
   const [n, setN] = useState<Numbers>(() => { try { return JSON.parse(localStorage.getItem(key) || '{}') } catch { return {} } })
   const [note, setNote] = useState('')
   const set = (k: string, v: string) => { const x = { ...n, [k]: v }; setN(x); try { localStorage.setItem(key, JSON.stringify(x)) } catch { /* private mode */ } }
@@ -105,7 +106,7 @@ function CountForm({ linen, one, title, onSend, out, item, lang, onRefresh, onCl
   )
 }
 
-function MoveForm({ linen, item, lang, onClose, onSaved }: { linen: LinenItem[]; item(id: number): string; lang: Lang; onClose(): void; onSaved(): void }) {
+function MoveForm({ title, linen, item, lang, onClose, onSaved }: { title: string; linen: LinenItem[]; item(id: number): string; lang: Lang; onClose(): void; onSaved(): void }) {
   const { toast } = useApp()
   const s = L[lang]
   const who = useStaffName()
@@ -122,7 +123,7 @@ function MoveForm({ linen, item, lang, onClose, onSaved }: { linen: LinenItem[];
     run(() => api.moveLinen(Number(id), kind, Number(qty), note, who.name), onSaved)
   }
   return (
-    <Modal title={s.boughtOrGone} onClose={onClose}>
+    <Modal title={title} onClose={onClose}>
       <form onSubmit={send} className="space-y-4">
         {who.field(lang)}
         <div className="grid grid-cols-2 gap-2">{(['in', 'out'] as const).map(k => <button key={k} type="button" aria-pressed={kind === k} className={kind === k ? 'btn-primary' : 'btn-outline'} onClick={() => setKind(k)}>{k === 'in' ? s.bought : s.thrown}</button>)}</div>
@@ -140,7 +141,7 @@ function Detail({ c, item, latest, lang, onClose, onChanged }: { c: LinenCount; 
   const s = L[lang]
   const { busy, run } = useAction()
   return (
-    <Modal title={s.linenStock} onClose={onClose}>
+    <Modal title={`${s.linenStock}: ${BUSINESS_LABEL[c.business]}`} onClose={onClose}>
       <div className="space-y-4 text-sm">
         <p><b>{c.counted_by_name}</b>, {fmtDateTime(c.counted_at)}{c.imported && ' · Excel'}{c.cancelled_at && <><br />{s.cancelled}: {c.cancelled_by_name}, {fmtDateTime(c.cancelled_at)}</>}</p>
         {c.note && <p dir="auto" className="bg-sand-100 rounded-xl p-3 break-words">{c.note}</p>}

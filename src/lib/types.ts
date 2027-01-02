@@ -136,17 +136,19 @@ export interface Facture {
 }
 /** opening + bought - taken = what should be there. difference = what the counts corrected. counted_on null = not counted in this period. spent = from factures. */
 export interface StockReportRow { item_id: number; opening: number; bought: number; spent: number; taken: number; difference: number; closing: number; counted_on: string | null }
-export interface LinenItem { id: number; name: string; name_ar: string; active: boolean; /** false = counted, but never sent to the laundry. */ washed: boolean }
+export interface LinenItem { id: number; business: Business; name: string; name_ar: string; active: boolean; /** false = counted, but never sent to the laundry. */ washed: boolean }
 export interface LaundryLine { item_id: number; sent: number; returned: number }
 /** owned = last count + bought - thrown away. null = never counted. */
 export interface LinenStock { item_id: number; owned: number | null; at_laundry: number }
 /** expected = what should have been there. null = the first count of this item. */
 export interface LinenCountLine { item_id: number; rooms: number; here: number; out: number; expected: number | null; /** Counted later than the rest. */ added_by_name?: string | null; added_at?: string | null }
-export interface LinenCount { id: string; note: string; counted_by_name: string; counted_at: string; cancelled_at: string | null; cancelled_by_name: string | null; /** From Excel: only the totals are known. */ imported: boolean; lines: LinenCountLine[] }
-export interface LinenRow { name: string; name_ar: string; qty: number | null; washed: boolean }
+export interface LinenCount { id: string; business: Business; note: string; counted_by_name: string; counted_at: string; cancelled_at: string | null; cancelled_by_name: string | null; /** From Excel: only the totals are known. */ imported: boolean; lines: LinenCountLine[] }
+export interface LinenRow { business: Business; name: string; name_ar: string; qty: number | null; washed: boolean }
 export interface LinenMove { id: number; item_id: number; kind: 'in' | 'out'; qty: number; note: string; done_by_name: string; done_at: string }
 /** missing = closed, but some pieces never came back. */
 export interface Laundry {
+  /** null = an old trip that may hold linen of both. */
+  business: Business | null
   id: string; unit_id: number | null; note: string; status: 'out' | 'back' | 'missing' | 'cancelled'; sent_by: string | null; sent_by_name: string; sent_at: string
   closed_by_name: string | null; closed_at: string | null; close_note: string; lines: LaundryLine[]
 }

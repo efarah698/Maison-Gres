@@ -247,15 +247,15 @@ export function supabaseApi(url: string, anonKey: string): Api {
       return [...ok(open), ...ok(closed)] as Laundry[]
     },
     async listLinen() { return ok(await sb.from('linen_items').select('*').order('id')) },
-    async saveLinen({ id, name, name_ar, active, washed }) {
+    async saveLinen({ id, business, name, name_ar, active, washed }) {
       const row = { name, name_ar, active, washed }
-      ok(id ? await sb.from('linen_items').update(row).eq('id', id) : await sb.from('linen_items').insert(row))
+      ok(id ? await sb.from('linen_items').update(row).eq('id', id) : await sb.from('linen_items').insert({ ...row, business }))
     },
     async sendLaundry(l) { ok(await sb.rpc('send_laundry', { p_lines: l.lines, p_unit: l.unit_id, p_note: l.note, p_name: l.name || null })) },
     async receiveLaundry(id, r) { await act('receive_laundry', { p_batch: id, p_lines: r.lines, p_close: r.close, p_note: r.note, p_name: r.name || null }) },
     async cancelLaundry(id, name) { ok(await sb.rpc('cancel_laundry', { p_batch: id, p_name: name || null })) },
     async linenStock() { return ok(await sb.rpc('get_linen_stock')) as LinenStock[] },
-    async listLinenCounts() { return ok(await sb.from('linen_counts').select('*, lines:linen_count_lines(item_id, rooms, here, out, expected, added_by_name, added_at)').order('counted_at', { ascending: false }).limit(40)) as LinenCount[] },
+    async listLinenCounts() { return ok(await sb.from('linen_counts').select('*, lines:linen_count_lines(item_id, rooms, here, out, expected, added_by_name, added_at)').order('counted_at', { ascending: false }).limit(80)) as LinenCount[] },
     async listLinenMoves() { return ok(await sb.from('linen_moves').select('*').order('id', { ascending: false }).limit(50)) as LinenMove[] },
     async saveLinenCount(c) { await act('save_linen_count', { p_lines: c.lines, p_note: c.note, p_name: c.name || null }) },
     async countLinenItem(l, name) { await act('count_linen_item', { p_item: l.item, p_rooms: l.rooms, p_here: l.here, p_out: l.out, p_name: name || null }) },

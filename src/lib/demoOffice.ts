@@ -80,13 +80,15 @@ export function demoOffice({ db, settings, me, need, delay, log, who, boss, inTe
   }
 
   const linen: LinenItem[] = [['Bed sheets', 'شراشف'], ['Duvet covers', 'أغطية لحاف'], ['Pillow cases', 'أوجه مخدّات'], ['Bath towels', 'مناشف حمّام'], ['Hand towels', 'مناشف يد'], ['Blankets', 'حرامات'], ['Bathrobes', 'أرواب حمّام']]
-    .map(([name, name_ar], i) => ({ id: i + 1, name, name_ar, active: true, washed: true }))
+    .map(([name, name_ar], i) => ({ id: i + 1, business: 'gres', name, name_ar, active: true, washed: true }))
+  linen.push(...linen.map(i => ({ ...i, id: i.id + 7, business: 'orea' as const })))
+  const bizName = (b: Business) => b === 'orea' ? 'Orea' : 'Maison Gres'
   const batches: Laundry[] = []
   const B = (days: number, unit_id: number | null, lines: [number, number, number][], x: Partial<Laundry> = {}) => batches.push({
-    id: id(), unit_id, note: '', status: 'out', sent_by: 'u-reception', sent_by_name: 'Maya', sent_at: at(days), closed_by_name: null, closed_at: null, close_note: '', lines: lines.map(([item_id, sent, returned]) => ({ item_id, sent, returned })), ...x })
+    id: id(), business: unit_id !== null && unit_id >= 7 ? 'orea' : 'gres', unit_id, note: '', status: 'out', sent_by: 'u-reception', sent_by_name: 'Maya', sent_at: at(days), closed_by_name: null, closed_at: null, close_note: '', lines: lines.map(([item_id, sent, returned]) => ({ item_id, sent, returned })), ...x })
   B(0, 2, [[1, 4, 0], [3, 4, 0], [4, 6, 0]])
   B(4, null, [[1, 10, 10], [4, 12, 8]], { note: 'Units 4, 5 and 6' })
-  B(7, 7, [[1, 6, 6], [4, 8, 6]], { status: 'missing', closed_by_name: 'Maya', closed_at: at(5), close_note: 'Laundry shop is looking for them' })
+  B(7, 7, [[8, 6, 6], [11, 8, 6]], { status: 'missing', closed_by_name: 'Maya', closed_at: at(5), close_note: 'Laundry shop is looking for them' })
   B(9, 1, [[1, 2, 2], [3, 2, 2], [4, 4, 4]], { status: 'back', closed_by_name: 'Maya', closed_at: at(8) })
   tell(['manager'], [], 'stock|2', 'Soap: running low', '14 pcs left (minimum 20). Recorded by Maya.')
 
@@ -100,10 +102,10 @@ export function demoOffice({ db, settings, me, need, delay, log, who, boss, inTe
   const batch = (bid: string) => batches.find(b => b.id === bid)!
 
   // Laundry stock: counted a bit more than 3 months ago, so the next count is due
-  const counts: LinenCount[] = [{ id: id(), note: '', counted_by_name: 'Maya', counted_at: at(96), imported: false, cancelled_at: null, cancelled_by_name: null,
-    lines: linen.map((i, k) => ({ item_id: i.id, rooms: [36, 18, 36, 36, 36, 18, 12][k] ?? 0, here: [30, 14, 28, 34, 30, 10, 6][k] ?? 0, out: [6, 0, 8, 10, 6, 0, 0][k] ?? 0, expected: null })) }]
+  const counts: LinenCount[] = (['gres', 'orea'] as const).map((business, o) => ({ id: id(), business, note: '', counted_by_name: 'Maya', counted_at: at(o ? 30 : 96), imported: false, cancelled_at: null, cancelled_by_name: null,
+    lines: linen.filter(i => i.business === business).map((i, k) => ({ item_id: i.id, rooms: [36, 18, 36, 36, 36, 18, 12][k] ?? 0, here: [30, 14, 28, 34, 30, 10, 6][k] ?? 0, out: [6, 0, 8, 10, 6, 0, 0][k] ?? 0, expected: null })) }))
   const linenMoves: LinenMove[] = [{ id: ++n, item_id: 4, kind: 'in', qty: 12, note: 'New white towels', done_by_name: 'Front desk manager', done_at: at(40) }, { id: ++n, item_id: 1, kind: 'out', qty: 2, note: 'Torn', done_by_name: 'Maya', done_at: at(20) }]
-  const lastCount = () => counts.filter(c => !c.cancelled_at).sort((a, b) => b.counted_at.localeCompare(a.counted_at))
+  const lastCount = (b?: Business) => counts.filter(c => !c.cancelled_at && (!b || c.business === b)).sort((a, b) => b.counted_at.localeCompare(a.counted_at))
   const owned = (item: number) => {
     const c = lastCount().find(x => x.lines.some(l => l.item_id === item)); if (!c) return null
     const l = c.lines.find(x => x.item_id === item)!
@@ -251,7 +253,8 @@ export function demoOffice({ db, settings, me, need, delay, log, who, boss, inTe
     async saveLinen(i) { save(linen, 'linen_items', i) },
     async sendLaundry(l) {
       acts('reception'); const lines = l.lines.filter(x => x.qty > 0); if (!lines.length) throw new Error('Write how many pieces.')
-      batches.push({ id: id(), unit_id: l.unit_id, note: l.note.trim(), status: 'out', sent_by: me().id, sent_by_name: who(l.name), sent_at: new Date().toISOString(), closed_by_name: null, closed_at: null, close_note: '', lines: lines.map(x => ({ item_id: x.item, sent: x.qty, returned: 0 })) })
+      const business = linen.find(i => i.id === lines[0].item)!.business
+      batches.push({ id: id(), business, unit_id: l.unit_id, note: l.note.trim(), status: 'out', sent_by: me().id, sent_by_name: who(l.name), sent_at: new Date().toISOString(), closed_by_name: null, closed_at: null, close_note: '', lines: lines.map(x => ({ item_id: x.item, sent: x.qty, returned: 0 })) })
     },
     async receiveLaundry(bid, r) {
       acts('reception'); const b = batch(bid)
@@ -265,7 +268,7 @@ export function demoOffice({ db, settings, me, need, delay, log, who, boss, inTe
       if (b.status !== 'out') { b.closed_at = new Date().toISOString(); b.closed_by_name = who(r.name) }
       b.close_note = r.note.trim() || b.close_note
       if (!left.length) settle(`laundry|${bid}`)
-      else if (r.close && first) { const u = db.units.find(x => x.id === b.unit_id)?.name; tell(['manager', 'admin'], [], `laundry|${bid}`, u ? `${u}: laundry missing` : 'Laundry missing', `${left.map(x => `${x.sent - x.returned} ${linen.find(i => i.id === x.item_id)!.name}`).join(', ')}. Recorded by ${who(r.name)}.`) }
+      else if (r.close && first) { const u = db.units.find(x => x.id === b.unit_id)?.name; tell(['manager', 'admin'], [], `laundry|${bid}`, u ? `${u}: laundry missing` : b.business ? `${bizName(b.business)}: laundry missing` : 'Laundry missing', `${left.map(x => `${x.sent - x.returned} ${linen.find(i => i.id === x.item_id)!.name}`).join(', ')}. Recorded by ${who(r.name)}.`) }
     },
     async cancelLaundry(bid, name) {
       const b = batch(bid)
@@ -279,47 +282,50 @@ export function demoOffice({ db, settings, me, need, delay, log, who, boss, inTe
     async listLinenMoves() { return delay(sees('reception') ? [...linenMoves].sort((a, b) => b.id - a.id) : []) },
     async saveLinenCount({ lines, note, name }) {
       acts('reception')
-      const on = linen.filter(i => i.active), line = (i: number) => lines.find(l => l.item === i)
+      const business = linen.find(i => i.id === lines[0]?.item)!.business, on = linen.filter(i => i.active && i.business === business), line = (i: number) => lines.find(l => l.item === i)
       if (on.some(i => !line(i.id))) throw new Error('Count every item. Write 0 if there is none.')
       if (lines.some(l => ![l.rooms, l.here].every(q => Number.isInteger(q) && q >= 0 && q <= 9999))) throw new Error('Check the quantity.')
       if (on.some(i => line(i.id)!.out !== atLaundry(i.id))) throw new Error('Laundry went out or came back while you were counting. Check your numbers, then send again.')
-      const c: LinenCount = { id: id(), note: note.trim(), counted_by_name: who(name), counted_at: new Date().toISOString(), imported: false, cancelled_at: null, cancelled_by_name: null,
+      const c: LinenCount = { id: id(), business, note: note.trim(), counted_by_name: who(name), counted_at: new Date().toISOString(), imported: false, cancelled_at: null, cancelled_by_name: null,
         lines: on.map(i => ({ item_id: i.id, rooms: line(i.id)!.rooms, here: line(i.id)!.here, out: atLaundry(i.id), expected: owned(i.id) })) }
       counts.push(c)
       const gap = (sign: number) => c.lines.filter(l => l.expected !== null).map(l => ({ l, d: sign * (l.rooms + l.here + l.out - l.expected!) })).filter(x => x.d > 0)
       const text = (g: ReturnType<typeof gap>) => g.map(x => `${x.d} ${linen.find(i => i.id === x.l.item_id)!.name}`).join(', ')
       const short = gap(-1), more = gap(1), lost = short.reduce((t, x) => t + x.d, 0)
-      tell(['manager', 'admin'], [], `laundry|linen|${c.id}`, lost ? `Laundry stock counted: ${lost} missing` : c.lines.every(l => l.expected === null) ? 'Laundry stock: first count done' : 'Laundry stock counted: nothing missing',
+      tell(['manager', 'admin'], [], `laundry|linen|${c.id}`, `${bizName(business)}: ` + (lost ? `laundry stock counted, ${lost} missing` : c.lines.every(l => l.expected === null) ? 'first count of the laundry stock done' : 'laundry stock counted, nothing missing'),
         [short.length && `Missing: ${text(short)}`, more.length && `More than expected: ${text(more)}`, `Counted by ${c.counted_by_name}.`].filter(Boolean).join('. '))
     },
     async countLinenItem(l, name) {
-      acts('reception'); const c = lastCount()[0]
+      acts('reception'); const i = linen.find(x => x.id === l.item)!, c = lastCount(i.business)[0]
       if (!c) throw new Error('Count everything first.')
       if (owned(l.item) !== null) throw new Error('This item already has a number. Refresh the page.')
       if (l.out !== atLaundry(l.item)) throw new Error('Laundry went out or came back while you were counting. Check your numbers, then send again.')
       c.lines.push({ item_id: l.item, rooms: l.rooms, here: l.here, out: l.out, expected: null, added_by_name: who(name), added_at: new Date().toISOString() })
-      tell(['manager', 'admin'], [], `laundry|linen|${c.id}`, `Counted for the first time: ${linen.find(i => i.id === l.item)!.name}`, `${l.rooms + l.here + l.out} pieces. Counted by ${who(name)}.`)
+      tell(['manager', 'admin'], [], `laundry|linen|${c.id}`, `${bizName(i.business)}, counted for the first time: ${i.name}`, `${l.rooms + l.here + l.out} pieces. Counted by ${who(name)}.`)
     },
     async cancelLinenCount(cid, name) {
       if (!boss()) throw new Error('Only the manager can cancel this.')
-      const c = lastCount()[0]; if (c?.id !== cid) throw new Error('Only the latest count can be cancelled.')
+      const c = lastCount(counts.find(x => x.id === cid)?.business)[0]; if (c?.id !== cid) throw new Error('Only the latest count can be cancelled.')
       Object.assign(c, { cancelled_at: new Date().toISOString(), cancelled_by_name: who(name) }); settle(`laundry|linen|${cid}`)
     },
     async importLinen(rows, day, off) {
       if (!boss()) throw new Error(NO)
-      if (lastCount().length) throw new Error('The laundry stock was already counted. Import is only for the first count: cancel the old one first.')
-      const c: LinenCount = { id: id(), note: '', counted_by_name: who(), counted_at: day === resortToday() ? new Date().toISOString() : `${day}T10:00:00.000Z`, cancelled_at: null, cancelled_by_name: null, imported: true, lines: [] }
-      const used = new Set<number>()
-      for (const r of rows) {
-        let i = linen.find(x => x.name.toLowerCase() === r.name.toLowerCase())
-        if (i) Object.assign(i, { active: true, washed: r.washed, name_ar: i.name_ar || r.name_ar })
-        else { i = { id: Math.max(0, ...linen.map(x => x.id)) + 1, name: r.name, name_ar: r.name_ar, active: true, washed: r.washed }; linen.push(i) }
-        used.add(i.id)
-        if (r.qty !== null) c.lines.push({ item_id: i.id, rooms: 0, here: r.qty, out: 0, expected: null })
+      const used = new Set<number>(), all = [...new Set(rows.map(r => r.business))]
+      for (const b of all) if (lastCount(b).length) throw new Error(`The laundry stock of ${bizName(b)} was already counted. Import is only for the first count: cancel the old one first.`)
+      for (const business of all) {
+        const c: LinenCount = { id: id(), business, note: '', counted_by_name: who(), counted_at: day === resortToday() ? new Date().toISOString() : `${day}T10:00:00.000Z`, cancelled_at: null, cancelled_by_name: null, imported: true, lines: [] }
+        for (const r of rows.filter(r => r.business === business)) {
+          let i = linen.find(x => x.business === business && x.name.toLowerCase() === r.name.toLowerCase())
+          if (i) Object.assign(i, { active: true, washed: r.washed, name: r.name, name_ar: r.name_ar || i.name_ar })
+          else { i = { id: Math.max(0, ...linen.map(x => x.id)) + 1, business, name: r.name, name_ar: r.name_ar, active: true, washed: r.washed }; linen.push(i) }
+          used.add(i.id)
+          if (r.qty !== null) c.lines.push({ item_id: i.id, rooms: 0, here: r.qty, out: 0, expected: null })
+        }
+        if (!c.lines.length) continue
+        counts.push(c)
+        tell(['manager', 'admin'], [], `laundry|linen|${c.id}`, `${bizName(business)}: first count of the laundry stock done`, `Imported from Excel by ${who()}.`)
       }
-      if (off) for (const i of linen) if (!used.has(i.id)) i.active = false
-      counts.push(c)
-      tell(['manager', 'admin'], [], `laundry|linen|${c.id}`, 'Laundry stock: first count done', `Imported from Excel by ${who()}.`)
+      if (off) for (const i of linen) if (all.includes(i.business) && !used.has(i.id)) i.active = false
     },
     async moveLinen(item, kind, qty, note, name) {
       acts('reception'); const has = owned(item)
@@ -327,7 +333,7 @@ export function demoOffice({ db, settings, me, need, delay, log, who, boss, inTe
       if (has === null) throw new Error('Count this item first.')
       if (kind === 'out' && qty > has) throw new Error(`The app shows only ${has}. If that is wrong, do a new count.`)
       linenMoves.push({ id: ++n, item_id: item, kind, qty, note: note.trim(), done_by_name: who(name), done_at: new Date().toISOString() })
-      if (kind === 'out') tell(['manager', 'admin'], [], 'laundry|linen|out', `Thrown away: ${qty} ${linen.find(i => i.id === item)!.name}`, `${note.trim() ? note.trim() + '. ' : ''}Recorded by ${who(name)}.`)
+      if (kind === 'out') tell(['manager', 'admin'], [], 'laundry|linen|out', `${bizName(linen.find(i => i.id === item)!.business)}, thrown away: ${qty} ${linen.find(i => i.id === item)!.name}`, `${note.trim() ? note.trim() + '. ' : ''}Recorded by ${who(name)}.`)
     },
   }
   return api

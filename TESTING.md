@@ -97,6 +97,11 @@ This proves the protection is in the database, not just hidden buttons.
 - [ ] Manager > Reports > Stock and purchases: start + purchased - taken out = should be. Kitchen can't open it
 - [ ] Kitchen has "Count the liquor" on Mondays; Kitchen and Reception have "Count all the stock" on the 1st
 
+## Laundry of Maison Gres and Orea (update 12)
+- [ ] Office > Laundry: each business shows only its own items, trips, counts and units
+- [ ] A count for one business changes nothing in the other, and the alert starts with the name of the business
+- [ ] Import: the file with a Maison Gres and an Orea column fills both lists; old names are switched off
+
 ## Phone reminders
 - [ ] iPhone: subscribed with **Remove Alerts OFF**; a booking for tomorrow shows an alert at 9:00 today
 - [ ] Android: notification rule "1 day before at 9:00" added on the subscribed calendar
