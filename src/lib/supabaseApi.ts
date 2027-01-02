@@ -1,3 +1,4 @@
+import { overpaid } from './util'
 import { createClient } from '@supabase/supabase-js'
 import type { Api } from './api'
 import type { Facture, StockReportRow, StockBarcode, ImportResult, AccountEntry, Business, Laundry, LinenCount, LinenMove, LinenStock, StockItem, StockMove, Availability, Client, Collection, Payment, Problem, ReceptionGuest, ReservationFull, Task, Unit } from './types'
@@ -178,10 +179,10 @@ export function supabaseApi(url: string, anonKey: string): Api {
       return rows.map(e => ({ ...e, amount: Number(e.amount) }))
     },
     async bookingIncome(from, to) {
-      const rows = await pages<{ amount: number; r: { u: { business: Business } } }>((a, b) => sb.from('payments').select('amount, r:reservations(u:units(business))').gte('paid_at', from).lte('paid_at', to).order('id').range(a, b))
-      const out: Record<Business, number> = { gres: 0, orea: 0 }
-      for (const p of rows) out[p.r.u.business] += Number(p.amount)
-      return out
+      type Row = { id: string; reservation_id: string; paid_at: string; amount: number; note: string; r: { check_in: string; check_out: string; status: string; total_amount: number; u: { name: string; business: Business }; client: { full_name: string } | null; all: { amount: number }[] } }
+      const rows = await pages<Row>((a, b) => sb.from('payments').select('id, reservation_id, paid_at, amount, note, r:reservations(check_in, check_out, status, total_amount, u:units(name, business), client:clients(full_name), all:payments(amount))').gte('paid_at', from).lte('paid_at', to).order('id').range(a, b))
+      return rows.map(({ r, ...p }) => ({ ...p, amount: Number(p.amount), business: r.u.business, unit: r.u.name, guest: r.client?.full_name ?? '', check_in: r.check_in, check_out: r.check_out, cancelled: r.status === 'cancelled', total: Number(r.total_amount),
+        over: overpaid(r.total_amount, r.all) }))
     },
     async addEntry(e) { ok(await sb.rpc('add_entry', { p_business: e.business, p_kind: e.kind, p_category: e.category_id, p_amount: e.amount, p_day: e.day, p_note: e.note, p_photo: await upload(e.photo, 'receipts'), p_name: e.name || null })) },
     async cancelEntry(id, reason, name) { ok(await sb.rpc('cancel_entry', { p_id: id, p_reason: reason, p_name: name || null })) },

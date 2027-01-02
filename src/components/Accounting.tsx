@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
 import { useApp } from '../lib/app'
 import { L, type Lang } from '../lib/lang'
-import { BUSINESS_LABEL, BUSINESSES, can, type AccountCategory, type AccountEntry, type Business, type EntryKind, type Facture, type StockItem } from '../lib/types'
+import { type BookingPayment, BUSINESS_LABEL, BUSINESSES, can, type AccountCategory, type AccountEntry, type Business, type EntryKind, type Facture, type StockItem } from '../lib/types'
 import { download, errMsg, fmtDate, fmtDateTime, money, resortDay, resortToday, toCSV, toISO } from '../lib/util'
 import FactureImport from './FactureImport'
 import ListEditor from './ListEditor'
@@ -24,7 +24,7 @@ export default function Accounting({ lang }: { lang: Lang }) {
   const now = resortToday()
   const [period, setPeriod] = useState(now.slice(0, 7)) // '2027-01' or '2027'
   const [rows, setRows] = useState<AccountEntry[] | null>(null)
-  const [booked, setBooked] = useState<Record<Business, number>>({ gres: 0, orea: 0 })
+  const [paid, setPaid] = useState<BookingPayment[]>([])
   const [cats, setCats] = useState<AccountCategory[]>([])
   const [add, setAdd] = useState<EntryKind | null>(null)
   const [facture, setFacture] = useState(false)
@@ -41,14 +41,17 @@ export default function Accounting({ lang }: { lang: Lang }) {
 
   const load = useCallback(() => {
     let live = true // a slow answer for another month must not replace this one
-    Promise.all([api.listEntries(from, to), api.listCategories(), full ? api.bookingIncome(from, to) : { gres: 0, orea: 0 }])
-      .then(([e, c, b]) => { if (live) { setRows(e); setCats(c); setBooked(b) } }).catch(e => { if (live) toast(errMsg(e), 'err') })
+    Promise.all([api.listEntries(from, to), api.listCategories(), full ? api.bookingIncome(from, to) : []])
+      .then(([e, c, b]) => { if (live) { setRows(e); setCats(c); setPaid(b) } }).catch(e => { if (live) toast(errMsg(e), 'err') })
     return () => { live = false }
   }, [from, to, full, toast])
   useEffect(() => load(), [load, version])
 
   const move = (by: number) => { setRows(null); setPeriod(year ? String(Number(period) + by) : toISO(new Date(Number(period.slice(0, 4)), Number(period.slice(5)) - 1 + by, 1)).slice(0, 7)) }
   const catName = (id: number) => { const c = cats.find(x => x.id === id); return (lang === 'ar' && c?.name_ar) || c?.name || s.other }
+  const booked: Record<Business, number> = { gres: 0, orea: 0 }
+  for (const p of paid) booked[p.business] = Math.round((booked[p.business] + p.amount) * 100) / 100
+  const payments = paid.filter(p => !biz || p.business === biz).sort((a, b) => b.paid_at.localeCompare(a.paid_at))
   const all = (rows ?? []).filter(e => !e.cancelled_at)
   const list = (rows ?? []).filter(e => !biz || e.business === biz), counted = all.filter(e => !biz || e.business === biz)
   const inc = counted.filter(e => e.kind === 'income'), exp = counted.filter(e => e.kind === 'expense')
@@ -59,7 +62,7 @@ export default function Accounting({ lang }: { lang: Lang }) {
   const byCat = (l: AccountEntry[]) => [...new Set(l.map(e => e.category_id))].map(id => ({ name: catName(id), total: sum(l.filter(e => e.category_id === id)) })).sort((a, b) => b.total - a.total)
   const days = [...new Set(list.map(e => e.day))]
   const csv = () => download(`accounting-${biz ?? 'both'}-${period}.csv`, toCSV([
-    ...BUSINESSES.filter(b => !biz || b === biz).map(b => ({ date: '', business: BUSINESS_LABEL[b], type: 'income', category: 'Booking payments', amount: booked[b], note: 'From the bookings', added_by: '', status: '' })),
+    ...payments.map(p => ({ date: p.paid_at, business: BUSINESS_LABEL[p.business], type: 'income', category: 'Booking payment', amount: p.amount, note: safe(`${p.unit}, ${p.guest}, ${p.check_in} to ${p.check_out}`), added_by: '', status: p.cancelled ? 'booking cancelled' : p.over > 0 ? `paid ${p.over} more than the total` : '' })),
     ...list.map(e => ({ date: e.day, business: BUSINESS_LABEL[e.business], type: e.kind, category: safe(catName(e.category_id)), amount: e.amount, note: safe(e.note), added_by: safe(e.created_by_name), status: e.cancelled_at ? `cancelled: ${e.cancel_reason}` : '' })),
   ]), 'text/csv')
 
@@ -99,6 +102,16 @@ export default function Accounting({ lang }: { lang: Lang }) {
             ))}
           </div>
         </>}
+        {full && payments.length > 0 && <details className="card px-4 py-3 mb-4">
+          <summary className="cursor-pointer font-medium min-h-[32px]">Booking payments, one by one ({payments.length}): {money(bookedShown, cur)}</summary>
+          <ul className="divide-y divide-sand-200 mt-2">{payments.map(p => {
+            const body = <><span className="min-w-0"><b>{p.unit}</b> <span className={`badge ${BIZ[p.business]}`}>{BUSINESS_LABEL[p.business]}</span><span dir="auto" className="block break-words">{p.guest}</span><span className="block text-xs text-stone-700/60">Stay {fmtDate(p.check_in)} to {fmtDate(p.check_out)} · booking total {money(p.total, cur)} · paid {fmtDate(p.paid_at)}{p.note && ` · ${p.note}`}</span>
+              {p.over > 0 && !p.cancelled && <span className="block text-xs text-red-700">This booking was paid {money(p.over, cur)} more than its total</span>}{p.cancelled && <span className="block text-xs text-red-700">The booking is cancelled, the payment still counts. Delete it if the money was returned.</span>}</span>
+              <span dir="ltr" className="tabular-nums font-semibold shrink-0">{money(p.amount, cur)}</span></>
+            const row = 'w-full flex items-center justify-between gap-3 py-2.5 min-h-[48px] text-start text-sm'
+            return <li key={p.id}>{edit ? <button className={row} onClick={() => setParams({ booking: p.reservation_id, on: p.check_in })}>{body}</button> : <div className={row}>{body}</div>}</li>
+          })}</ul>
+        </details>}
         {list.length === 0 ? <div className="card"><Empty>{s.noEntries}</Empty></div> : days.map(d => (
           <section key={d} className="card px-4 py-3 mb-3">
             <h2 className="text-sm font-semibold font-sans text-stone-700/70">{new Date(d + 'T12:00').toLocaleDateString(lang === 'ar' ? 'ar-LB' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</h2>

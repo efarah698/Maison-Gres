@@ -96,3 +96,6 @@ export const errMsg = (e: unknown) => {
   if (m?.code === '42501' || /row-level security|permission denied/i.test(m?.message || '')) return 'Your role is not allowed to do that.'
   return m?.message || String(e)
 }
+
+/** How much more than the total was paid. 0 = not more. */
+export const overpaid = (total: number, payments: { amount: number }[]) => Math.max(0, Math.round((payments.reduce((t, p) => t + Number(p.amount), 0) - Number(total)) * 100) / 100)

@@ -1,4 +1,4 @@
-import type { Facture, NewFacture, StockAlias, StockReportRow, StockBarcode, ImportResult, StockRow, StockTeam, Business, AccountCategory, AccountEntry, Laundry, LinenItem, LinenCount, LinenMove, LinenRow, LinenStock, MoveKind, NewEntry, StockItem, StockMove, Alert, Collection, NewProblem, Problem, ReceptionGuest, GuestMessage, AuditEntry, Availability, Client, Me, Payment, Profile, Reservation, ReservationFull, Role, Settings, Task, TaskReport, TaskTemplate, Team, Unit, UnitNote } from './types'
+import type { BookingPayment, Facture, NewFacture, StockAlias, StockReportRow, StockBarcode, ImportResult, StockRow, StockTeam, Business, AccountCategory, AccountEntry, Laundry, LinenItem, LinenCount, LinenMove, LinenRow, LinenStock, MoveKind, NewEntry, StockItem, StockMove, Alert, Collection, NewProblem, Problem, ReceptionGuest, GuestMessage, AuditEntry, Availability, Client, Me, Payment, Profile, Reservation, ReservationFull, Role, Settings, Task, TaskReport, TaskTemplate, Team, Unit, UnitNote } from './types'
 import { supabaseApi } from './supabaseApi'
 import { demoApi } from './demoApi'
 
@@ -77,7 +77,7 @@ export interface Api {
   /** Income and expenses between two days. The kitchen gets only the expenses the kitchen added. */
   listEntries(from: string, to: string): Promise<AccountEntry[]>
   /** What guests paid between two days, refunds deducted, by the business of the unit. Admin, Manager, Auditor only. */
-  bookingIncome(from: string, to: string): Promise<Record<Business, number>>
+  bookingIncome(from: string, to: string): Promise<BookingPayment[]>
   addEntry(e: NewEntry): Promise<void>
   cancelEntry(id: string, reason: string, name: string): Promise<void>
   receiptUrl(path: string): Promise<string | null>

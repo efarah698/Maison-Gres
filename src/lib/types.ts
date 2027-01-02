@@ -136,6 +136,8 @@ export interface Facture {
 }
 /** opening + bought - taken = what should be there. difference = what the counts corrected. counted_on null = not counted in this period. spent = from factures. */
 export interface StockReportRow { item_id: number; opening: number; bought: number; spent: number; taken: number; difference: number; closing: number; counted_on: string | null }
+/** A payment recorded on a booking, which Office counts as income. over = the booking has been paid this much more than its total. */
+export interface BookingPayment { id: string; reservation_id: string; paid_at: string; amount: number; note: string; business: Business; unit: string; guest: string; check_in: string; check_out: string; cancelled: boolean; total: number; over: number }
 export interface LinenItem { id: number; business: Business; name: string; name_ar: string; active: boolean; /** false = counted, but never sent to the laundry. */ washed: boolean }
 export interface LaundryLine { item_id: number; sent: number; returned: number }
 /** owned = last count + bought - thrown away. null = never counted. */

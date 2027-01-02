@@ -44,7 +44,7 @@ export default function Alerts() {
     try { await turnOnPush(); setPush('on'); toast('Alerts are on') } catch (e) { toast(errMsg(e), 'err'); pushState().then(setPush) } finally { setBusy(false) }
   }
   return <>
-    {booking && <div className="text-stone-900"><BookingById key={booking} id={booking} onClose={() => setParams({}, { replace: true })} /></div>}
+    {booking && <div className="text-stone-900"><BookingById key={booking} id={booking} on={params.get('on')} onClose={() => setParams({}, { replace: true })} /></div>}
     <button className="relative grid place-items-center w-11 h-11 rounded-full hover:bg-white/10" onClick={() => { load(); bump(); setOpen(true) }} aria-label={`Alerts, ${unread} new`}>
       <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0" /></svg>
       {unread > 0 && <span className="absolute top-0.5 right-0.5 min-w-[18px] h-[18px] px-1 grid place-items-center rounded-full bg-clay-500 text-white text-[11px] font-semibold">{unread > 9 ? '9+' : unread}</span>}

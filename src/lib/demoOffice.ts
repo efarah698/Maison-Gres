@@ -1,11 +1,11 @@
 import type { Api } from './api'
-import type { Facture, StockAlias, StockBarcode, ImportResult, Business, Reservation, Settings, StockTeam, AccountCategory, AccountEntry, EntryKind, Laundry, LinenItem, LinenCount, LinenMove, Me, Payment, Role, StockItem, StockMove, Team, Unit } from './types'
-import { addDays, resortDay, resortToday } from './util'
+import type { Client, Facture, StockAlias, StockBarcode, ImportResult, Business, Reservation, Settings, StockTeam, AccountCategory, AccountEntry, EntryKind, Laundry, LinenItem, LinenCount, LinenMove, Me, Payment, Role, StockItem, StockMove, Team, Unit } from './types'
+import { overpaid, addDays, resortDay, resortToday } from './util'
 
 export type OfficeApi = Pick<Api, 'listEntries' | 'bookingIncome' | 'addEntry' | 'cancelEntry' | 'receiptUrl' | 'listCategories' | 'saveCategory' | 'listStock' | 'saveStockItem' | 'importStock' | 'listMoves' | 'moveStock' | 'listStockLog' | 'listBarcodes' | 'linkBarcode' | 'unlinkBarcode' | 'listAliases' | 'importFacture' | 'listFactures' | 'stockReport' | 'listTaken'
   | 'listLaundry' | 'listLinen' | 'saveLinen' | 'sendLaundry' | 'receiveLaundry' | 'cancelLaundry' | 'linenStock' | 'listLinenCounts' | 'listLinenMoves' | 'saveLinenCount' | 'cancelLinenCount' | 'moveLinen' | 'importLinen' | 'countLinenItem'>
 interface Ctx {
-  db: { payments: Payment[]; units: Unit[]; reservations: Reservation[] }; settings(): Settings; me(): Me; need(...r: Role[]): void; delay<T>(v: T): Promise<T>
+  db: { payments: Payment[]; clients: Client[]; units: Unit[]; reservations: Reservation[] }; settings(): Settings; me(): Me; need(...r: Role[]): void; delay<T>(v: T): Promise<T>
   log(action: string, table: string, id: string, before: unknown, after: unknown): void
   who(name?: string): string; boss(): boolean; inTeam(...t: Team[]): boolean; url(b: Blob | null): string | null
   tell(roles: Role[], teams: Team[], ref: string, title: string, body: string): void; settle(ref: string): void
@@ -123,10 +123,12 @@ export function demoOffice({ db, settings, me, need, delay, log, who, boss, inTe
       if (!sees('kitchen')) return []
       return delay(entries.filter(e => e.day >= from && e.day <= to && (e.team === 'kitchen' || me().role !== 'staff')).sort((a, b) => b.day.localeCompare(a.day) || b.created_at.localeCompare(a.created_at)))
     },
-    async bookingIncome(from, to) { need('admin', 'manager', 'auditor'); 
-      const out: Record<Business, number> = { gres: 0, orea: 0 }
-      for (const p of db.payments) if (p.paid_at >= from && p.paid_at <= to) out[db.units.find(u => u.id === db.reservations.find(r => r.id === p.reservation_id)?.unit_id)!.business] += p.amount
-      return delay(out)
+    async bookingIncome(from, to) {
+      need('admin', 'manager', 'auditor')
+      return delay(db.payments.filter(p => p.paid_at >= from && p.paid_at <= to).map(p => {
+        const r = db.reservations.find(r => r.id === p.reservation_id)!, u = db.units.find(u => u.id === r.unit_id)!
+        return { id: p.id, reservation_id: r.id, paid_at: p.paid_at, amount: p.amount, note: p.note, business: u.business, unit: u.name, guest: db.clients.find(c => c.id === r.client_id)?.full_name ?? '', check_in: r.check_in, check_out: r.check_out, cancelled: r.status === 'cancelled', total: r.total_amount, over: overpaid(r.total_amount, db.payments.filter(x => x.reservation_id === r.id)) }
+      }))
     },
     async addEntry(e) {
       acts('kitchen')
